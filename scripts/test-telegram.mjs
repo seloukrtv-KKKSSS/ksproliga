@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import { PGlite } from "@electric-sql/pglite"
 import { defaults, formatPost, toTelegramHtml } from "../supabase/functions/telegram-publisher/format.ts"
 
@@ -32,6 +32,10 @@ try {
   const migration = await readFile(new URL("../supabase/migrations/20261201194142_telegram_channel_publications.sql", import.meta.url), "utf8")
   // The SQL extensions are stubbed so these checks never call Telegram or a hosted database.
   await db.exec(migration.replace(/^create extension .*;\r?\n/gm, ""))
+  const migrations = new URL("../supabase/migrations/", import.meta.url)
+  const deletionMigration = (await readdir(migrations)).find((name) => name.endsWith("_telegram_delete_publication.sql"))
+  assert.ok(deletionMigration)
+  await db.exec(await readFile(new URL(deletionMigration, migrations), "utf8"))
   await query("insert into organizer_profiles values ($1,true,'admin','{}'),($2,true,'organizer','{1}'),($3,true,'organizer','{1}')", [admin, organizer, unassigned])
   await settings(channel, "fake-token")
   assert.equal((await query("select telegram_bot_token($1) as token", [channel]))[0].token, "fake-token")
@@ -100,6 +104,13 @@ try {
   assert.deepEqual(await query("select * from telegram_claim($1,7)", [channel]), [])
   assert.equal((await posts(7))[0].blocked, true)
   await assert.rejects(() => query("select telegram_queue_manual($1,7,'result',$2,'',null,false)", [channel, admin]), /перевірте канал/i)
+
+  await query("update telegram_posts set custom_text=null, deleted_at=now(), blocked=true where id=$1", [result.id])
+  await query("update matches set home_score=3 where id=1")
+  await query("insert into match_goals(match_id) values(1)")
+  assert.deepEqual(await query("select * from telegram_claim($1,1)", [channel]), [], "automated edits cannot revive deleted posts")
+  await assert.rejects(() => query("select telegram_queue_manual($1,1,'result',$2,'',null,true)", [channel, admin]), /допис видалено/i)
+  await assert.rejects(() => query("update telegram_posts set blocked=false where id=$1", [result.id]), /telegram_deleted_posts_blocked/)
 
   await settings("-10023456", "fake-token-two")
   assert.deepEqual(await query("select id from telegram_channels where enabled"), [{ id: "-10023456" }])

@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { telegramPostStatus, telegramRequest, type TelegramPreview, type TelegramSettings, type TelegramSettingsResponse } from "@/lib/telegram-admin"
+import { telegramPostStatus, telegramRequest, type TelegramPost, type TelegramPreview, type TelegramSettings, type TelegramSettingsResponse } from "@/lib/telegram-admin"
 import { formatDateTimeForViewer } from "@/lib/match-utils"
+import { MutationDialog } from "./mutation-dialog"
 
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : "Не вдалося виконати дію."
@@ -80,7 +81,8 @@ export function TelegramPostEditor({ matchId, onClose }: { matchId: number; onCl
         <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={busy}>Закрити</Button>
       </div>
       {!preview && !notice && <p role="status">Готуємо допис…</p>}
-      {preview && (
+      {preview?.post?.deleted_at && <p role="status" className="text-sm">{telegramPostStatus(preview.post)}</p>}
+      {preview && !preview.post?.deleted_at && (
         <div className="space-y-4">
           <div className="rounded-xl bg-sky-50 p-4 text-sm">
             <TelegramText text={custom ? text : [preview.text, note.trim()].filter(Boolean).join("\n\n")} />
@@ -133,6 +135,7 @@ export function TelegramSettingsPanel({ onSaved }: { onSaved: () => void }) {
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
   const [retryPostId, setRetryPostId] = useState<number | null>(null)
+  const [postToDelete, setPostToDelete] = useState<TelegramPost | null>(null)
 
   async function reload() {
     const next = await telegramRequest<TelegramSettingsResponse>("settings")
@@ -188,7 +191,19 @@ export function TelegramSettingsPanel({ onSaved }: { onSaved: () => void }) {
     }
   }
 
+  async function deletePost(postId: number, channelId: string) {
+    const { deletedAt } = await telegramRequest<{ deletedAt: string }>("delete", { postId, channelId })
+    setData((current) => current ? {
+      ...current,
+      history: current.history.map((post) => post.id === postId
+        ? { ...post, deleted_at: deletedAt, url: null, blocked: true, error: null }
+        : post),
+    } : current)
+    if (retryPostId === postId) setRetryPostId(null)
+  }
+
   if (!data) return <p role="status" className="p-4 text-sm">{notice || "Завантажуємо налаштування Telegram…"}</p>
+  const channelId = data.settings.id
 
   return (
     <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 text-slate-900 sm:p-6">
@@ -280,7 +295,11 @@ export function TelegramSettingsPanel({ onSaved }: { onSaved: () => void }) {
               </p>
             </div>
             {post.url && <a href={post.url} target="_blank" rel="noopener noreferrer" className="text-sky-800 underline">Відкрити</a>}
-            {post.blocked && post.matches && data.settings.enabled && (
+            {post.message_id && !post.deleted_at && (
+              <Button type="button" size="sm" variant="outline" className="text-red-700" disabled={busy}
+                onClick={() => setPostToDelete(post)}>Видалити з Telegram</Button>
+            )}
+            {post.blocked && !post.deleted_at && post.matches && data.settings.enabled && (
               retryPostId === post.id
                 ? <div className="flex w-full flex-wrap items-center gap-2">
                   <p className="text-xs">{post.message_id ? "Повторити оновлення цього поста?" : "Підтвердьте, що перевірили канал і посту там немає."}</p>
@@ -292,6 +311,17 @@ export function TelegramSettingsPanel({ onSaved }: { onSaved: () => void }) {
           </div>
         ))}
       </section>
+      {postToDelete && channelId && (
+        <MutationDialog
+          title="Видалити допис із Telegram?"
+          confirmLabel="Видалити з Telegram"
+          onClose={() => setPostToDelete(null)}
+          onConfirm={() => deletePost(postToDelete.id, channelId)}
+        >
+          {postToDelete.matches && <p className="font-semibold">{postToDelete.matches.home_team} — {postToDelete.matches.away_team}</p>}
+          <p>Допис зникне з каналу «{data.settings.title}». У цій історії залишиться запис про видалення.</p>
+        </MutationDialog>
+      )}
     </div>
   )
 }

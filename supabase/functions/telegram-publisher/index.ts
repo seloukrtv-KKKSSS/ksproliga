@@ -8,13 +8,13 @@ const cors = {
 }
 const site = Deno.env.get("KSLIGA_PUBLIC_ORIGIN") || "https://ksliga.com"
 const publicChannelColumns = "id,title,username,enabled,results_enabled,announcements_enabled,result_template,announcement_template,match_button,stream_button,silent"
-const postColumns = "id,match_id,kind,due_at,revision,delivered_revision,message_id,published_at,blocked,error,note,custom_text,author_id"
+const postColumns = "id,match_id,kind,due_at,revision,delivered_revision,message_id,published_at,deleted_at,blocked,error,note,custom_text,author_id"
 
 type Channel = typeof defaults & { id: string; title: string; username: string | null; worker_key?: string }
 type Profile = { user_id: string; role: string; is_active: boolean; championship_ids: number[] }
 type Post = {
   id: number; match_id: number; kind: Kind; revision: number; delivered_revision: number; message_id: number | null
-  published_at: string | null; attempts: number; lease: string; note: string; custom_text: string | null
+  published_at: string | null; deleted_at: string | null; attempts: number; lease: string; note: string; custom_text: string | null
   due_at: string; blocked: boolean; error: string | null
 }
 type Body = Record<string, unknown>
@@ -51,6 +51,10 @@ async function telegram<T>(token: string, method: string, body: Record<string, u
     if (method === "editMessageText" && payload.error_code === 400 &&
         typeof payload.description === "string" && payload.description.includes("message is not modified")) {
       return { message_id: body.message_id } as T
+    }
+    if (method === "deleteMessage" && payload.error_code === 400 &&
+        typeof payload.description === "string" && payload.description.includes("message to delete not found")) {
+      return true as T
     }
     throw new TelegramError(response.status < 500 && payload.ok === false, Number(payload.error_code) || response.status,
       Number(payload.parameters?.retry_after) || 0)
@@ -137,10 +141,53 @@ function postUrl(channel: Pick<Channel, "id" | "username">, messageId: number | 
   return channel.id.startsWith("-100") ? "https://t.me/c/" + channel.id.slice(4) + "/" + messageId : null
 }
 
-async function updateLeased(db: SupabaseClient, post: Post, values: Record<string, unknown>) {
+async function updateLeased(db: SupabaseClient, post: Pick<Post, "id" | "lease">, values: Record<string, unknown>) {
   const { data, error } = await db.from("telegram_posts").update(values).eq("id", post.id).eq("lease", post.lease).select("id").maybeSingle()
   if (error) throw error
   return Boolean(data)
+}
+
+async function deletePublication(db: SupabaseClient, channel: Channel, postId: number) {
+  const lease = crypto.randomUUID()
+  const now = new Date()
+  const { data: post, error } = await db.from("telegram_posts")
+    .update({ lease, leased_at: now.toISOString(), sending_new: false })
+    .eq("id", postId).eq("channel_id", channel.id).is("deleted_at", null).not("message_id", "is", null)
+    .or(`lease.is.null,leased_at.lt.${new Date(now.getTime() - 3 * 60_000).toISOString()}`)
+    .select("id,message_id").maybeSingle()
+  if (error) throw error
+  if (!post) {
+    const existing = await db.from("telegram_posts").select("deleted_at,message_id")
+      .eq("id", postId).eq("channel_id", channel.id).maybeSingle()
+    if (existing.error) throw existing.error
+    if (existing.data?.deleted_at) return existing.data.deleted_at as string
+    if (!existing.data?.message_id) throw new RequestError("Опублікований допис не знайдено.", 404)
+    throw new RequestError("Публікація зараз оновлюється. Спробуйте ще раз за мить.", 409)
+  }
+
+  const lock = { id: post.id, lease }
+  const release = { lease: null, leased_at: null }
+  try {
+    const token = await botToken(db, channel.id)
+    await telegram<true>(token, "deleteMessage", { chat_id: channel.id, message_id: post.message_id })
+    const deletedAt = new Date().toISOString()
+    if (!await updateLeased(db, lock, { ...release, deleted_at: deletedAt, blocked: true, error: null })) {
+      throw new RequestError("Перевірте, чи допис зник у Telegram, і повторіть дію.", 409)
+    }
+    return deletedAt
+  } catch (cause) {
+    await updateLeased(db, lock, release)
+    if (cause instanceof TelegramError) {
+      if (cause.code === 403 || cause.code === 401) {
+        throw new RequestError("Бот не може видалити допис. Перевірте токен і права бота в каналі.", 422)
+      }
+      if (cause.code === 400) {
+        throw new RequestError("Telegram відхилив видалення. Перевірте права бота. Bot API зазвичай дозволяє видаляти дописи протягом 48 годин після публікації.", 422)
+      }
+      throw new RequestError("Telegram не підтвердив видалення. Спробуйте ще раз.", 502)
+    }
+    throw cause
+  }
 }
 
 async function deliver(db: SupabaseClient, channel: Channel, token: string, post: Post) {
@@ -288,7 +335,7 @@ async function adminSettings(db: SupabaseClient, channel: Channel | null) {
   const settings = channel ? Object.fromEntries(publicChannelColumns.split(",").map((key) => [key, channel[key as keyof Channel]])) : defaults
   return {
     settings, organizers: organizers.data, grants: (grants.data ?? []).map(({ user_id }) => user_id),
-    history: (history.data ?? []).map((post) => ({ ...post, url: channel ? postUrl(channel, post.message_id) : null })),
+    history: (history.data ?? []).map((post) => ({ ...post, url: channel && !post.deleted_at ? postUrl(channel, post.message_id) : null })),
   }
 }
 
@@ -319,6 +366,13 @@ Deno.serve(async (request) => {
       const { chat, bot } = await checkConnection(db, body, channel)
       return json({ title: chat.title, bot })
     }
+    if (body.action === "delete") {
+      adminOnly(profile)
+      if (!channel || channel.id !== body.channelId) throw new RequestError("Канал змінився. Оновіть сторінку.", 409)
+      const postId = body.postId
+      if (typeof postId !== "number" || !Number.isSafeInteger(postId) || postId < 1) throw new RequestError("Некоректний допис.")
+      return json({ deletedAt: await deletePublication(db, channel, postId) })
+    }
     if (body.action === "retry") {
       adminOnly(profile)
       if (!channel?.enabled) throw new RequestError("Спочатку увімкніть канал.", 409)
@@ -328,7 +382,7 @@ Deno.serve(async (request) => {
       }
       const { data: retryPost, error } = await db.from("telegram_posts")
         .update({ blocked: false, error: null, attempts: 0, due_at: new Date().toISOString(), sending_new: false })
-        .eq("id", postId).eq("channel_id", channel.id).eq("blocked", true).is("lease", null).not("match_id", "is", null)
+        .eq("id", postId).eq("channel_id", channel.id).eq("blocked", true).is("deleted_at", null).is("lease", null).not("match_id", "is", null)
         .select("match_id").maybeSingle()
       if (error) throw error
       if (!retryPost) throw new RequestError("Ця публікація вже не потребує повтору.", 409)
@@ -365,7 +419,7 @@ Deno.serve(async (request) => {
     const preview = await buildPost(db, "result", match, channel, "", null)
     return json({
       ...preview, channelId: channel.id, channelTitle: channel.title,
-      post: post ? { ...post, url: postUrl(channel, post.message_id) } : null,
+      post: post ? { ...post, url: post.deleted_at ? null : postUrl(channel, post.message_id) } : null,
     })
   } catch (error) {
     if (error instanceof RequestError) return json({ error: error.message }, error.status)
