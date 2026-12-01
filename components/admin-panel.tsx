@@ -40,6 +40,7 @@ import {
   ExternalLink,
   RotateCw,
   ImagePlus,
+  Send,
 } from "lucide-react"
 import {
   getChampionships,
@@ -104,6 +105,7 @@ import type { MatchDeletionPlan } from "@/lib/database"
 import { MatchEventEditor, type EditableMatchEvent } from "@/components/admin/match-event-editor"
 import { PlayerStatisticsModule } from "@/components/admin/player-statistics-module"
 import { normalizeRoster, normalizePlayerName, playerNameKey } from "@/lib/player-stats"
+import { telegramRequest, type TelegramAccess } from "@/lib/telegram-admin"
 
 const OrganizersModule = dynamic(
   () => import("@/components/admin/organizers-module").then((module) => module.OrganizersModule),
@@ -114,6 +116,8 @@ const CupDesigner = dynamic(() => import("@/components/admin/cup-designer").then
 const TournamentSponsorsModule = dynamic(() => import("@/components/admin/tournament-sponsors-module").then((module) => module.TournamentSponsorsModule))
 
 const PosterEditor = dynamic(() => import("@/components/posters/poster-editor"), { ssr: false })
+const TelegramPostEditor = dynamic(() => import("@/components/admin/telegram-publisher").then((module) => module.TelegramPostEditor))
+const TelegramSettingsPanel = dynamic(() => import("@/components/admin/telegram-publisher").then((module) => module.TelegramSettingsPanel))
 
 const CUP_STAGES = ["1/32 фіналу", "1/16 фіналу", "1/8 фіналу", "1/4 фіналу", "1/2 фіналу", "Фінал"]
 
@@ -261,6 +265,7 @@ export function AdminPanel({
     is_finished: false,
     match_time: "",
     youtube_url: "",
+    telegram_announce_hours: "",
     cup_stage: "",
     is_technical_defeat: false,
     technical_winner: "",
@@ -271,6 +276,24 @@ export function AdminPanel({
   })
   const [editingMatch, setEditingMatch] = useState<Match | null>(null)
   const matchFormRef = useRef<HTMLFormElement>(null)
+  const [telegramAccess, setTelegramAccess] = useState<TelegramAccess | null>(null)
+  const [telegramMatchId, setTelegramMatchId] = useState<number | null>(null)
+  const refreshTelegramAccess = useCallback(async () => {
+    await telegramRequest<TelegramAccess>("status").then(setTelegramAccess, () => setTelegramAccess(null))
+  }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refreshTelegramAccess() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [refreshTelegramAccess])
+  const canScheduleTelegram = Boolean(telegramAccess?.channel?.enabled && telegramAccess.channel.announcements_enabled)
+  const includeTelegram = Boolean(telegramAccess?.channel)
+  const telegramLeadHours = matchForm.telegram_announce_hours ? Number(matchForm.telegram_announce_hours) : null
+  const telegramLeadMinutes = telegramLeadHours === null ? null : Math.round(telegramLeadHours * 60)
+  const validTelegramLead = telegramLeadMinutes !== null && Number.isInteger(telegramLeadMinutes) && telegramLeadMinutes >= 1 && telegramLeadMinutes <= 2_147_483_647
+  const telegramKickoff = matchForm.date && matchForm.match_time
+    ? parseDateTimeInTimeZone(`${matchForm.date}T${formatTime(matchForm.match_time)}`) : null
+  const telegramAnnouncementAt = telegramKickoff && telegramLeadMinutes !== null && validTelegramLead
+    ? new Date(new Date(telegramKickoff).getTime() - telegramLeadMinutes * 60_000).toISOString() : null
   const [posterTarget, setPosterTarget] = useState<{
     mode: "match" | "round"
     championshipId: number
@@ -431,7 +454,7 @@ export function AdminPanel({
       if (currentChampionshipId && currentChampionshipId > 0) {
         const [teamsData, matchesData, playersResult, votingsData] = await Promise.all([
           getTeams(currentChampionshipId),
-          getMatches(currentChampionshipId),
+          getMatches(currentChampionshipId, includeTelegram),
           getPlayers(currentChampionshipId)
             .then((data) => ({ data, failed: false }))
             .catch((error: unknown) => {
@@ -456,7 +479,7 @@ export function AdminPanel({
     } catch (error) {
       console.error("Error loading data:", error)
     }
-  }, [allowedChampionshipIds, currentChampionshipId, isMainAdmin, loadAuxiliaryData])
+  }, [allowedChampionshipIds, currentChampionshipId, includeTelegram, isMainAdmin, loadAuxiliaryData])
 
   useEffect(() => {
     const loadId = window.setTimeout(() => void loadData(), 0)
@@ -804,6 +827,15 @@ export function AdminPanel({
       alert("Вкажіть коректне посилання YouTube: youtube.com/watch, youtu.be, youtube.com/live або youtube.com/embed.")
       return
     }
+    if (canScheduleTelegram && youtubeUrl && telegramLeadMinutes !== null && (!matchTime || !validTelegramLead)) {
+      alert("Вкажіть час матчу й коректний інтервал для анонсу від однієї хвилини.")
+      return
+    }
+    if (telegramAccess?.canPublish && !matchForm.is_technical_defeat && matchForm.is_finished &&
+        (matchForm.home_score === "" || matchForm.away_score === "")) {
+      alert("Вкажіть рахунок перед збереженням завершеного матчу.")
+      return
+    }
 
     setLoading(true)
     try {
@@ -824,6 +856,7 @@ export function AdminPanel({
         championship_id: currentChampionshipId,
         match_time: matchTime || undefined,
         youtube_url: youtubeUrl,
+        ...(canScheduleTelegram ? { telegram_announce_minutes: youtubeUrl ? telegramLeadMinutes : null } : {}),
         cup_stage: currentChampionship?.tournament_type === "cup" ? (matchForm.cup_stage || undefined) : undefined,
         is_technical_defeat: matchForm.is_technical_defeat || undefined,
         technical_winner: matchForm.is_technical_defeat ? (matchForm.technical_winner || undefined) : undefined,
@@ -853,6 +886,7 @@ export function AdminPanel({
         is_finished: false,
         match_time: "",
         youtube_url: "",
+        telegram_announce_hours: "",
         cup_stage: "",
         is_technical_defeat: false,
         technical_winner: "",
@@ -1342,6 +1376,7 @@ export function AdminPanel({
           onClose={() => setPosterTarget(null)}
         />
       )}
+      {telegramMatchId !== null && <TelegramPostEditor key={telegramMatchId} matchId={telegramMatchId} onClose={() => setTelegramMatchId(null)} />}
       {/* Header */}
       <div className="glass-hero flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 sm:p-4 !rounded-[22px] text-white">
         <div className="flex items-center gap-2.5 w-full sm:w-auto">
@@ -1465,6 +1500,10 @@ export function AdminPanel({
                   <UserCheck className="h-3.5 w-3.5" />
                   <span>Організатори</span>
                 </TabsTrigger>
+                <TabsTrigger value="telegram" className="ios-segment whitespace-nowrap text-xs font-extrabold px-3.5 py-2.5 rounded-xl min-h-[40px] flex items-center gap-1.5 cursor-pointer">
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  Telegram
+                </TabsTrigger>
               </>
             )}
 
@@ -1480,6 +1519,7 @@ export function AdminPanel({
         </div>
 
         <TabsContent value="sponsors">{currentChampionshipId > 0 && <TournamentSponsorsModule key={currentChampionshipId} championshipId={currentChampionshipId} onDataChange={onDataChange} />}</TabsContent>
+        {isMainAdmin && <TabsContent value="telegram"><TelegramSettingsPanel onSaved={() => { void refreshTelegramAccess() }} /></TabsContent>}
         <TabsContent value="cup-builder">{currentChampionship?.tournament_type === "cup" && <CupDesigner key={currentChampionshipId} championshipId={currentChampionshipId} championship={currentChampionship} teams={teams} onDataChange={() => { void loadData(); onDataChange?.() }} />}</TabsContent>
         <TabsContent value="championships" className="space-y-4">
           <form
@@ -1928,6 +1968,17 @@ export function AdminPanel({
                   <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
                     Підтримуються youtube.com, youtu.be, /live/ та /embed/. Посилання можна додати заздалегідь, а після завершення матчу воно автоматично показуватиметься як запис.
                   </p>
+                  {canScheduleTelegram && matchForm.youtube_url.trim() && !matchForm.is_finished && !matchForm.is_technical_defeat && (
+                    <div className="mt-3 space-y-2 border-t border-red-100 pt-3">
+                      <Label htmlFor="match-telegram-lead" className="text-xs font-semibold text-slate-800">За скільки годин до матчу опублікувати анонс у Telegram</Label>
+                      <Input id="match-telegram-lead" type="number" step="any" min="0.016" placeholder="Наприклад, 2 або 0,5"
+                        value={matchForm.telegram_announce_hours}
+                        onChange={(event) => setMatchForm({ ...matchForm, telegram_announce_hours: event.target.value })} />
+                      <p className="text-xs text-slate-600">{telegramAnnouncementAt
+                        ? `Час анонсу за Києвом: ${formatDateTimeForViewer(telegramAnnouncementAt, "uk-UA", TOURNAMENT_TIME_ZONE)}.`
+                        : "Порожнє поле вимикає анонс для цього матчу."}</p>
+                    </div>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -2169,6 +2220,7 @@ export function AdminPanel({
                           is_finished: false,
                           match_time: "",
                           youtube_url: "",
+                          telegram_announce_hours: "",
                           cup_stage: "",
                           is_technical_defeat: false,
                           technical_winner: "",
@@ -2304,6 +2356,13 @@ export function AdminPanel({
                         <ImagePlus className="h-4 w-4" aria-hidden="true" />
                         Афіша
                       </Button>
+                      {telegramAccess?.canPublish && match.is_finished && !match.is_technical_defeat && match.home_score !== null && match.away_score !== null && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setTelegramMatchId(match.id)}
+                          className="border-sky-200 text-sky-800 hover:bg-sky-50 rounded-lg flex-1 sm:flex-none">
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                          Поділитися в Telegram
+                        </Button>
+                      )}
                       {match.is_finished && !match.is_technical_defeat && (
                         <Button
                           type="button"
@@ -2363,6 +2422,7 @@ export function AdminPanel({
                             is_finished: match.is_finished,
                             match_time: formatTime(match.match_time),
                             youtube_url: match.youtube_url || "",
+                            telegram_announce_hours: match.telegram_announce_minutes ? String(match.telegram_announce_minutes / 60) : "",
                             cup_stage: match.cup_stage || "",
                             is_technical_defeat: match.is_technical_defeat || false,
                             technical_winner: match.technical_winner || "",

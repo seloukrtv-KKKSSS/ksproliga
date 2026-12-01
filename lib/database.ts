@@ -728,7 +728,7 @@ export async function deleteTeam(id: number): Promise<void> {
 }
 
 // Matches
-export async function getMatches(championshipId?: number): Promise<Match[]> {
+export async function getMatches(championshipId?: number, includeTelegram = false): Promise<Match[]> {
   if (shouldUseMockData()) {
     return Promise.resolve(
       championshipId ? mockMatches.filter((m) => m.championship_id === championshipId) : mockMatches,
@@ -738,7 +738,7 @@ export async function getMatches(championshipId?: number): Promise<Match[]> {
   try {
     let query = supabase
       .from("matches")
-      .select("id,round,date,home_team,away_team,home_score,away_score,is_finished,championship_id,match_time,cup_stage,cup_fixture_id,cup_leg,is_technical_defeat,technical_winner,penalty_home,penalty_away,penalty_winner,youtube_url,created_at")
+      .select(`id,round,date,home_team,away_team,home_score,away_score,is_finished,championship_id,match_time,cup_stage,cup_fixture_id,cup_leg,is_technical_defeat,technical_winner,penalty_home,penalty_away,penalty_winner,youtube_url,created_at${includeTelegram ? ",telegram_announce_minutes" : ""}`)
       .order("round", { ascending: true })
       .order("date", { ascending: true })
       .order("id", { ascending: true })
@@ -751,7 +751,7 @@ export async function getMatches(championshipId?: number): Promise<Match[]> {
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await query.range(offset, offset + 499)
       if (error) throw error
-      matches.push(...(data || []))
+      matches.push(...((data || []) as unknown as Match[]))
       if (!data || data.length < 500) return matches
     }
   } catch (error) {

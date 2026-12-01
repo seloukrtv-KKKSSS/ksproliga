@@ -75,6 +75,7 @@ export interface Match {
   penalty_away?: number | null
   penalty_winner?: string
   youtube_url?: string | null
+  telegram_announce_minutes?: number | null
   created_at: string
 }
 
