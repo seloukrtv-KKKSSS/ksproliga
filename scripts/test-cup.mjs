@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { buildCupFixtures, buildCupGroupTable, createCupConfig, distributeCupGroups, getCupSeeds } from "../lib/cup.ts"
+import { buildCupFixtures, buildCupGroupTable, createCupConfig, distributeCupGroups, drawCupSeeds, getCupSeeds } from "../lib/cup.ts"
 
 const teams = Array.from({ length: 9 }, (_, index) => ({ id: index + 1, name: `Club ${index + 1}`, championship_id: 1 }))
 const base = { ...createCupConfig(teams), startDate: "2026-11-17" }
@@ -25,6 +25,30 @@ for (const count of [3, 4, 5, 6]) for (const legs of [1, 2]) {
   }
 }
 const grouped = { ...base, teamIds: [1, 2, 3, 4], mode: "groups_knockout", groups: distributeCupGroups([1, 2, 3, 4], 2), qualifiers: 2, thirdPlace: true }
+const drawConfig = { ...base, teamIds: [1, 2, 3, 4, 5], seeds: [{ kind: "team", teamId: 1 }, { kind: "team", teamId: 2 }] }
+const drawnSeeds = drawCupSeeds(drawConfig, () => 0)
+assert.deepEqual(drawnSeeds.map((source) => source.teamId), [2, 3, 4, 5, 1])
+assert.deepEqual(drawConfig.seeds.map((source) => source.teamId), [1, 2])
+const drawnKnockout = { ...drawConfig, seeds: drawnSeeds }
+const drawnFixtures = buildCupFixtures(drawnKnockout, teams)
+const drawnFirstRound = drawnFixtures.filter(({ stage }) => stage === 1).flatMap(({ home_source, away_source }) => [home_source, away_source])
+assert.equal(drawnFirstRound.filter(({ kind }) => kind === "bye").length, 3)
+assert.deepEqual(drawnFirstRound.filter(({ kind }) => kind === "team").map(({ teamId }) => teamId).sort(), [1, 2, 3, 4, 5])
+assert.deepEqual(buildCupFixtures(JSON.parse(JSON.stringify(drawnKnockout)), teams), drawnFixtures)
+const drawnGroupSeeds = drawCupSeeds(grouped, () => 0)
+assert.deepEqual(drawnGroupSeeds, [...getCupSeeds(grouped).slice(1), getCupSeeds(grouped)[0]])
+assert.deepEqual(buildCupFixtures({ ...grouped, seeds: drawnGroupSeeds }, teams).filter(({ stage }) => stage === 0), buildCupFixtures(grouped, teams).filter(({ stage }) => stage === 0))
+
+const manual = { ...base, teamIds: [1, 2, 3, 4], drawMode: "manual", seedOrder: "bracket", seeds: [3, 1, 4, 2].map((teamId) => ({ kind: "team", teamId })) }
+const firstRoundPairs = (config) => buildCupFixtures(config, teams).filter(({ stage }) => stage === 1).map(({ home_source, away_source }) => [home_source, away_source])
+assert.deepEqual(firstRoundPairs(manual).map((pair) => pair.map(({ teamId }) => teamId)), [[3, 1], [4, 2]])
+assert.deepEqual(firstRoundPairs(JSON.parse(JSON.stringify(manual))), firstRoundPairs(manual))
+const { seedOrder, ...legacyManual } = manual
+assert.deepEqual(firstRoundPairs(legacyManual).map((pair) => pair.map(({ teamId }) => teamId)), [[3, 2], [1, 4]])
+const manualWithByes = { ...manual, teamIds: [1, 2, 3], seeds: [manual.seeds[0], { kind: "bye" }, manual.seeds[1], manual.seeds[3]] }
+assert.deepEqual(firstRoundPairs(manualWithByes), [[manual.seeds[0], { kind: "bye" }], [manual.seeds[1], manual.seeds[3]]])
+assert.deepEqual(firstRoundPairs({ ...grouped, drawMode: "manual", seedOrder, seeds: drawnGroupSeeds }), [drawnGroupSeeds.slice(0, 2), drawnGroupSeeds.slice(2)])
+
 const fixtures = buildCupFixtures(grouped, teams)
 assert.equal(getCupSeeds(grouped).length, 4)
 assert.equal(fixtures.filter((fixture) => fixture.id === "third-place").length, 1)

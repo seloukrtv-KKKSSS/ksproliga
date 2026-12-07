@@ -18,6 +18,8 @@ export interface CupConfig {
   startDate: string
   intervalDays: number
   time: string
+  drawMode?: "automatic" | "manual"
+  seedOrder?: "bracket"
   seeds: CupSource[]
   stageNames: Record<string, string>
   stageLegs?: Record<string, 1 | 2>
@@ -45,7 +47,7 @@ export interface CupFormat { championship_id: number; config: CupConfig; revisio
 export interface CupState { format: CupFormat | null; fixtures: CupFixture[]; matches: Match[] }
 
 export function createCupConfig(teams: Team[]): CupConfig {
-  return { version: 1, mode: "knockout", teamIds: teams.map((team) => team.id), groups: [], groupLegs: 1, qualifiers: 2, points: { win: 3, draw: 1, loss: 0 }, tieBreak: "difference", knockoutLegs: 1, finalLegs: 1, thirdPlace: false, startDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()), intervalDays: 7, time: "12:00", seeds: [], stageNames: {}, stageLegs: {} }
+  return { version: 1, mode: "knockout", teamIds: teams.map((team) => team.id), groups: [], groupLegs: 1, qualifiers: 2, points: { win: 3, draw: 1, loss: 0 }, tieBreak: "difference", knockoutLegs: 1, finalLegs: 1, thirdPlace: false, startDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()), intervalDays: 7, time: "12:00", drawMode: "automatic", seeds: [], stageNames: {}, stageLegs: {} }
 }
 
 export function getCupStageLegs(config: CupConfig, stage: number, isFinal: boolean): 1 | 2 {
@@ -60,6 +62,28 @@ export function getCupSeeds(config: CupConfig): CupSource[] {
   if (config.seeds.length) return config.seeds
   if (config.mode === "knockout") return config.teamIds.map((teamId) => ({ kind: "team", teamId }))
   return Array.from({ length: config.qualifiers }, (_, index) => config.groups.map((group): CupSource => ({ kind: "group", groupId: group.id, rank: index + 1 }))).flat()
+}
+
+export function drawCupSeeds(config: CupConfig, random = Math.random): CupSource[] {
+  const seeds = getCupSeeds({ ...config, seeds: [] })
+  for (let index = seeds.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1))
+    const source = seeds[index]
+    seeds[index] = seeds[other]
+    seeds[other] = source
+  }
+  return seeds
+}
+
+export function getCupFirstRoundSources(config: CupConfig): CupSource[] {
+  const seeds = getCupSeeds(config)
+  const size = 2 ** Math.ceil(Math.log2(Math.max(2, seeds.length)))
+  if (config.drawMode === "manual" && config.seedOrder === "bracket" && config.seeds.length) {
+    return Array.from({ length: size }, (_, index) => seeds[index] ?? { kind: "bye" })
+  }
+  let order = [1, 2]
+  while (order.length < size) order = order.flatMap((seed) => [seed, order.length * 2 + 1 - seed])
+  return order.map((seed) => seeds[seed - 1] ?? { kind: "bye" })
 }
 
 function dateOffset(date: string, days: number): string {
@@ -125,11 +149,7 @@ export function buildCupFixtures(config: CupConfig, teams: Team[]): CupFixture[]
   })
   if (result.length > 2048) throw new Error("У конфігурації понад 2048 матчів. Збільште кількість груп або зменште кількість учасників чи кіл.")
   if (config.mode === "groups") return result
-  const seeds = getCupSeeds(config)
-  const size = 2 ** Math.ceil(Math.log2(seeds.length))
-  let order = [1, 2]
-  while (order.length < size) order = order.flatMap((seed) => [seed, order.length * 2 + 1 - seed])
-  let sources: CupSource[] = order.map((seed) => seeds[seed - 1] || { kind: "bye" })
+  let sources = getCupFirstRoundSources(config)
   let stage = 1, round = groupRounds + 1
   while (sources.length > 1) {
     const count = sources.length / 2

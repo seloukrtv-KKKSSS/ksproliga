@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { PGlite } from "@electric-sql/pglite"
-import { buildCupFixtures, createCupConfig, distributeCupGroups } from "../lib/cup.ts"
+import { buildCupFixtures, createCupConfig, distributeCupGroups, drawCupSeeds } from "../lib/cup.ts"
 
 const db = new PGlite()
 const file = (path) => readFile(new URL(path, import.meta.url), "utf8")
@@ -109,7 +109,11 @@ try {
   assert.equal((await q("select legs from cup_fixtures where championship_id=7 and id='ko-2-1'"))[0].legs,2)
   await assert.rejects(q("update cup_formats set config=jsonb_set(config,'{stageLegs}','{\"1\":3}'::jsonb) where championship_id=7"),/check constraint/)
   const c8 = {...await configFor(8),thirdPlace:true}
+  c8.seeds = drawCupSeeds(c8, () => 0)
   await publish(8,c8)
+  const [{ config: savedDraw }] = await q("select config from cup_formats where championship_id=8")
+  assert.equal(savedDraw.drawMode, "automatic")
+  assert.deepEqual(savedDraw.seeds, c8.seeds)
   await q("select set_cup_stage_legs(8,2,2,1,true)")
   assert.equal((await q("select legs from cup_fixtures where championship_id=8 and id='third-place'"))[0].legs,2)
   assert.equal((await q("select legs from cup_fixtures where championship_id=8 and id='ko-2-1'"))[0].legs,1)

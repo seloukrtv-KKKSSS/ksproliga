@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Championship, Team } from "@/lib/supabase"
-import { getCupStageLegs, buildCupFixtures, createCupConfig, cupSourceLabel, distributeCupGroups, getCupSeeds, type CupConfig, type CupFixture, type CupSource, type CupState } from "@/lib/cup"
+import { getCupStageLegs, buildCupFixtures, createCupConfig, cupSourceLabel, distributeCupGroups, drawCupSeeds, getCupFirstRoundSources, type CupConfig, type CupFixture, type CupSource, type CupState } from "@/lib/cup"
 import { getCupState, restoreCupMatch, resetCupFormat, publishCupFormat, setCupStageLegs, scheduleCupFixture, tournamentError } from "@/lib/tournaments"
 
 import { MutationDialog } from "./mutation-dialog"
@@ -41,9 +41,31 @@ export function CupDesigner({ championshipId, teams, championship, onDataChange 
     catch (e) { return { fixtures: [] as CupFixture[], error: tournamentError(e) } }
   }, [config, teams])
   const started = state?.matches.some((match) => match.cup_fixture_id && (match.is_finished || match.home_score != null || match.away_score != null))
-  const seeds = getCupSeeds(config)
+  const automaticDraw = config.mode !== "groups" && config.drawMode === "automatic"
+  const firstRound = config.mode !== "groups" && !automaticDraw ? getCupFirstRoundSources(config) : []
   const knockoutStages = [...new Map(plan.fixtures.filter((fixture) => fixture.stage > 0 && fixture.id !== "third-place").map((fixture) => [fixture.stage, fixture.label])).entries()]
-  function change<K extends keyof CupConfig>(key: K, value: CupConfig[K], resetSeeds = false) { setConfig((previous) => ({ ...previous, [key]: value, ...(resetSeeds ? { seeds: [] } : {}) })); setPreviewOpen(false); setMessage("") }
+  function change<K extends keyof CupConfig>(key: K, value: CupConfig[K], resetSeeds = false) { setConfig((previous) => ({ ...previous, [key]: value, ...(resetSeeds ? { seeds: [], seedOrder: undefined } : {}) })); setPreviewOpen(false); setMessage("") }
+  function changeManualSlots(seeds: CupSource[]) {
+    setConfig((previous) => ({ ...previous, drawMode: "manual", seedOrder: "bracket", seeds }))
+    setPreviewOpen(false)
+    setMessage("")
+  }
+  function changeSeed(index: number, value: string) {
+    const next = [...firstRound]
+    const occupied = value === "bye" ? -1 : next.findIndex((source) => encodeSource(source) === value)
+    if (occupied !== -1) next[occupied] = next[index]
+    next[index] = decodeSource(value)
+    changeManualSlots(next)
+  }
+  function preview(redraw = false) {
+    if (plan.error) return
+    if (automaticDraw && (redraw || !config.seeds.length)) {
+      setConfig({ ...config, seeds: drawCupSeeds(config) })
+    }
+    setError("")
+    setMessage("")
+    setPreviewOpen(true)
+  }
   async function refresh() { const next = await getCupState(championshipId); setState(next); onDataChange?.(); return next }
   async function publish() {
     if (plan.error) { setError(plan.error); return }
@@ -97,14 +119,51 @@ export function CupDesigner({ championshipId, teams, championship, onDataChange 
         <div className="grid grid-cols-3 gap-3">{([["win", "За перемогу"], ["draw", "За нічию"], ["loss", "За поразку"]] as const).map(([key, label]) => <label key={key} className="text-sm">{label}<Input type="number" min={0} max={10} value={config.points[key]} onChange={(event) => change("points", { ...config.points, [key]: Number(event.target.value) })} /></label>)}</div><p className="text-xs text-slate-500">Технічний результат у групі: 3:0. Якщо всі показники рівні, вище команда, що раніше в списку групи.</p>
       </div>}
       {config.mode !== "groups" && <div className="space-y-4 border-t pt-4"><h4 className="font-bold">{config.mode === "knockout" ? "2" : "3"}. Плейоф і посів</h4><div className="space-y-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={config.thirdPlace} onChange={(event) => change("thirdPlace", event.target.checked)} />Матч за третє місце</label></div>
-        <p className="text-xs text-slate-500">Посів 1 грає з останнім, 2 — з передостаннім. За непарної кількості учасників додаються пропуски раунду. Посів можна змінити вручну.</p>
-        <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => change("seeds", [])}>Автоматичний посів</Button><Button type="button" size="sm" variant="outline" disabled={seeds.length >= 128} onClick={() => change("seeds", [...seeds, { kind: "bye" }])}>+ Місце в посіві</Button></div>
-        <div className="grid gap-3 sm:grid-cols-2">{seeds.map((source, index) => <div key={index} className="flex items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 text-sm"><span className="w-7 shrink-0">{index + 1}.</span><select aria-label={`Учасник посіву ${index + 1}`} className={selectClass} value={encodeSource(source)} onChange={(event) => change("seeds", seeds.map((item, itemIndex) => itemIndex === index ? decodeSource(event.target.value) : item))}><option value="bye">Пропуск раунду</option>{teams.filter((team) => config.mode === "knockout" && config.teamIds.includes(team.id)).map((team) => <option key={team.id} value={`team:${team.id}`}>{team.name}</option>)}{config.mode !== "knockout" && config.groups.flatMap((group) => group.teamIds.map((_, rank) => <option key={`${group.id}-${rank}`} value={`group:${group.id}:${rank + 1}`}>{rank + 1} місце · {group.name}</option>))}</select></label><button type="button" aria-label={`Видалити місце ${index + 1}`} className="px-2 text-slate-500" onClick={() => change("seeds", seeds.filter((_, itemIndex) => itemIndex !== index))}>×</button></div>)}</div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">Жеребкування плейоф</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="cup-draw-mode" checked={automaticDraw} onChange={() => change("drawMode", "automatic", true)} />Автоматичний жереб</label>
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="cup-draw-mode" checked={!automaticDraw} onChange={() => changeManualSlots(getCupFirstRoundSources(config))} />Ручний жереб</label>
+          </div>
+        </fieldset>
+        {automaticDraw ? (
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500">{config.mode === "knockout" ? "Обрані команди" : "Місця, що дають вихід із груп"} випадково розподіляються по сітці. Якщо місць більше, ніж учасників, сітка додає пропуски раунду.</p>
+            {config.seeds.length > 0 && <Button type="button" size="sm" variant="outline" disabled={Boolean(plan.error)} onClick={() => preview(true)}>Повторити жереб</Button>}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-slate-500">Оберіть господарів і гостей кожної пари першого раунду. Якщо вибрана команда вже стоїть у сітці, учасники поміняються місцями.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {Array.from({ length: firstRound.length / 2 }, (_, pair) => (
+                <fieldset key={pair} className="min-w-0 space-y-2 rounded-xl border p-3">
+                  <legend className="px-1 text-sm font-semibold">Пара {pair + 1}</legend>
+                  {["Господарі", "Гості"].map((label, side) => {
+                    const index = pair * 2 + side
+                    return <label key={label} className="block space-y-1 text-sm">
+                      <span>{label}</span>
+                      <select className={selectClass} aria-label={`Пара ${pair + 1} · ${label}`} value={encodeSource(firstRound[index])} onChange={(event) => changeSeed(index, event.target.value)}>
+                        <option value="bye">Пропуск раунду</option>
+                        {config.mode === "knockout"
+                          ? teams.filter((team) => config.teamIds.includes(team.id)).map((team) => <option key={team.id} value={`team:${team.id}`}>{team.name}</option>)
+                          : config.groups.flatMap((group) => group.teamIds.map((_, rank) => <option key={`${group.id}-${rank}`} value={`group:${group.id}:${rank + 1}`}>{rank + 1} місце · {group.name}</option>))}
+                      </select>
+                    </label>
+                  })}
+                </fieldset>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={firstRound.length >= 128} onClick={() => changeManualSlots([...firstRound, { kind: "bye" }])}>Розширити сітку</Button>
+              {firstRound.length > 2 && firstRound.slice(firstRound.length / 2).every((source) => source.kind === "bye") && <Button type="button" size="sm" variant="outline" onClick={() => changeManualSlots(firstRound.slice(0, firstRound.length / 2))}>Зменшити сітку</Button>}
+            </div>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">{knockoutStages.map(([stage, label], index) => <div key={stage} className="rounded-xl border p-3 space-y-2"><label className="block text-sm">Назва стадії {stage}<Input maxLength={80} value={config.stageNames[String(stage)] ?? label} onChange={(event) => change("stageNames", { ...config.stageNames, [stage]: event.target.value })} /></label><label className="block text-sm">Очних матчів у кожній парі<select aria-label={`Кількість матчів: ${label}`} className={selectClass} value={getCupStageLegs(config, stage, index === knockoutStages.length - 1)} onChange={(event) => change("stageLegs", { ...config.stageLegs, [stage]: Number(event.target.value) as 1 | 2 })}><option value={1}>1 матч</option><option value={2}>2 матчі · вдома / у гостях</option></select></label></div>)}</div>
         {config.thirdPlace && <label className="block text-sm">Очних матчів за третє місце<select aria-label="Кількість матчів: за третє місце" className={selectClass} value={config.stageLegs?.["third-place"] ?? 1} onChange={(event) => change("stageLegs", { ...config.stageLegs, "third-place": Number(event.target.value) as 1 | 2 })}><option value={1}>1 матч</option><option value={2}>2 матчі · вдома / у гостях</option></select></label>}
       </div>}
       {plan.error && <p className="text-sm text-amber-800">{plan.error}</p>}
-      <Button type="button" disabled={Boolean(plan.error)} onClick={() => { setPreviewOpen(true); setError("") }}>Перевірити сітку й календар</Button>
+      <Button type="button" disabled={Boolean(plan.error)} onClick={() => preview()}>{automaticDraw && !config.seeds.length ? "Провести жереб і переглянути сітку" : "Перевірити сітку й календар"}</Button>
     </fieldset>
     {previewOpen && !plan.error && !started && <div className="admin-step-card space-y-4"><h4 className="font-bold">Перегляд перед публікацією</h4><p className="text-sm text-slate-500">Пар: {plan.fixtures.length}. Попередні матчі, створені вручну, залишаться окремо. Перебудова замінює лише ще не розпочаті матчі конструктора.</p><div className="max-h-96 space-y-2 overflow-y-auto">{plan.fixtures.map((fixture) => <div key={fixture.id} className="rounded-xl border p-3 text-sm"><div className="mb-1 text-xs font-bold text-slate-500">{fixture.label} · {fixture.scheduled_date} · {fixture.legs === 2 ? "2 матчі" : "1 матч"}</div>{cupSourceLabel(fixture.home_source, config, teams, plan.fixtures)} — {cupSourceLabel(fixture.away_source, config, teams, plan.fixtures)}</div>)}</div><Button disabled={busy || !state} onClick={() => void publish()}>{busy ? "Створюємо…" : state?.format ? "Опублікувати оновлену структуру" : "Створити кубок і календар"}</Button></div>}
     {state?.format && state.fixtures.some((fixture) => fixture.stage > 0) && <div className="admin-step-card space-y-3"><h4 className="font-bold">Кількість матчів опублікованих стадій</h4><p className="text-sm text-slate-500">Зміни застосовуються одразу. Доступні стадії без рахунків, протоколів, голосувань і трансляцій; наступні стадії також мають бути ще не розпочаті.</p>{[...new Map(state.fixtures.filter((fixture) => fixture.stage > 0).map((fixture) => [fixture.id === "third-place" ? "third-place" : String(fixture.stage), fixture])).values()].map((fixture) => <label key={fixture.id} className="flex flex-wrap items-center gap-3 text-sm"><span className="min-w-40 flex-1 font-semibold">{fixture.label}</span><select aria-label={`Опублікована стадія: ${fixture.label}`} className={`${selectClass} sm:max-w-64`} value={fixture.legs} disabled={busy} onChange={(event) => void changePublishedStage(fixture.stage, Number(event.target.value) as 1 | 2, fixture.id === "third-place")}><option value={1}>1 матч</option><option value={2}>2 матчі · вдома / у гостях</option></select></label>)}</div>}
