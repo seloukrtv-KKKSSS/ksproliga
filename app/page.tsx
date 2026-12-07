@@ -1012,7 +1012,7 @@ export default function KSLigaSite() {
                 className="w-full space-y-6"
               >
                 {/* iOS Liquid Glass Segmented Tab Bar for Desktop */}
-                <div className="desktop-glass-nav hidden md:flex overflow-x-auto pb-2.5 scrollbar-none justify-center">
+                <div className="desktop-glass-nav hidden md:flex overflow-x-auto pb-2.5 scrollbar-none justify-center-safe">
                   <TabsList className="ios-segmented-control w-max">
                     <TabsTrigger
                       value="overview"
@@ -1119,9 +1119,9 @@ export default function KSLigaSite() {
                         </CardContent>
                       </Card>
                     ) : (
-                      <div className="bg-white/50 backdrop-blur-2xl border border-white/70 shadow-lg shadow-black/5 rounded-3xl overflow-hidden divide-y divide-slate-200/50">
+                      <div className="bg-white/50 border border-white/70 shadow-lg shadow-black/5 rounded-3xl overflow-hidden divide-y divide-slate-200/50">
                         {/* Table Header Legend (Mobile & Desktop) */}
-                        <div className="bg-white/40 backdrop-blur-md px-2.5 sm:px-4 py-2.5 border-b border-slate-200/60 flex items-center justify-between text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider select-none">
+                        <div className="bg-white/40 px-2.5 sm:px-4 py-2.5 border-b border-slate-200/60 flex items-center justify-between text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider select-none">
                           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                             <span className="w-6 sm:w-8 text-center shrink-0">#</span>
                             <span className="truncate">Команда</span>
@@ -1278,7 +1278,7 @@ export default function KSLigaSite() {
                           <button
                             type="button"
                             onClick={() => setCollapsedCalendarRounds((prev) => ({ ...prev, [round]: !prev[round] }))}
-                            className="min-w-0 flex-1 flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-2xs hover:bg-white transition-all cursor-pointer select-none group"
+                            className="min-w-0 flex-1 flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/80 border border-slate-200/80 shadow-2xs hover:bg-white transition-all cursor-pointer select-none group"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shadow-2xs shrink-0"></span>
@@ -1418,7 +1418,7 @@ export default function KSLigaSite() {
                           <button
                             type="button"
                             onClick={() => setCollapsedResultsRounds((prev) => ({ ...prev, [round]: !prev[round] }))}
-                            className="min-w-0 flex-1 flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-2xs hover:bg-white transition-all cursor-pointer select-none group"
+                            className="min-w-0 flex-1 flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/80 border border-slate-200/80 shadow-2xs hover:bg-white transition-all cursor-pointer select-none group"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-2xs shrink-0"></span>
@@ -1707,7 +1707,7 @@ export default function KSLigaSite() {
                 {/* Lion of the Match Tab */}
                 <TabsContent value="lion" className="liquid-module outline-none space-y-6">
                   {/* Hero Glass Banner for Lion of the Match */}
-                  <div className="relative overflow-hidden rounded-3xl bg-white/60 backdrop-blur-2xl border border-slate-200/80 p-4 sm:p-6 shadow-sm">
+                  <div className="relative overflow-hidden rounded-3xl bg-white/60 border border-slate-200/80 p-4 sm:p-6 shadow-sm">
                     <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                       <div className="flex items-center gap-3.5">
                         <div className="w-11 h-11 rounded-2xl bg-[#007AFF]/10 border border-[#007AFF]/20 text-[#007AFF] shrink-0 flex items-center justify-center">
@@ -1735,7 +1735,7 @@ export default function KSLigaSite() {
                             className={`w-full sm:w-auto flex items-center justify-center gap-2 text-xs font-bold px-4 py-2.5 rounded-2xl transition-all shadow-xs border select-none active:scale-[0.97] ${
                               showArchive
                                 ? "bg-slate-900 text-white border-slate-800 shadow-md"
-                                : "bg-white/80 backdrop-blur-md text-slate-700 border-slate-200/80 hover:bg-white"
+                                : "bg-white/80 text-slate-700 border-slate-200/80 hover:bg-white"
                             }`}
                           >
                             <Sparkles className="h-3.5 w-3.5 text-[#007AFF]" />
@@ -1781,7 +1781,7 @@ export default function KSLigaSite() {
                       return (
                         <Card key={voting.match_id} className="liquid-glass-card overflow-hidden border border-slate-200/80 shadow-md">
                           {/* Match Header Bar */}
-                          <div className="border-b border-slate-200/60 p-4 sm:p-5 bg-white/40 backdrop-blur-md flex flex-col gap-3">
+                          <div className="border-b border-slate-200/60 p-4 sm:p-5 bg-white/40 flex flex-col gap-3">
                             <div className="flex items-center justify-between">
                               <span className="text-[11px] font-bold text-slate-500 tracking-wide uppercase flex items-center gap-1.5">
                                 <Award className="h-3.5 w-3.5 text-amber-500" />
@@ -1802,7 +1802,7 @@ export default function KSLigaSite() {
                             </div>
 
                             {/* Teams Row */}
-                            <div className="flex items-center justify-between bg-white/70 backdrop-blur-md border border-slate-200/80 rounded-2xl p-3 shadow-2xs">
+                            <div className="flex items-center justify-between bg-white/70 border border-slate-200/80 rounded-2xl p-3 shadow-2xs">
                               <div className="flex items-center gap-2 flex-1 min-w-0">
                                 <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 p-0.5 shrink-0 flex items-center justify-center shadow-2xs">
                                   <SafeImage src={getTeamLogo(match.home_team)} alt="" width={28} height={28} className="w-full h-full object-contain" loading="lazy" />
@@ -1872,7 +1872,7 @@ export default function KSLigaSite() {
                                                 className={`relative w-full text-left p-3.5 rounded-2xl border transition-all duration-200 cursor-pointer select-none active:scale-[0.98] ${
                                                   isSelected
                                                     ? "bg-[#007AFF] text-white border-[#007AFF] shadow-md shadow-[#007AFF]/20"
-                                                    : "bg-white/80 backdrop-blur-md border-slate-200/90 text-slate-900 hover:border-[#007AFF]/50 hover:bg-white shadow-2xs"
+                                                    : "bg-white/80 border-slate-200/90 text-slate-900 hover:border-[#007AFF]/50 hover:bg-white shadow-2xs"
                                                 }`}
                                               >
                                                 <div className="flex items-center justify-between gap-3">
@@ -1925,7 +1925,7 @@ export default function KSLigaSite() {
                                                 className={`relative w-full text-left p-3.5 rounded-2xl border transition-all duration-200 cursor-pointer select-none active:scale-[0.98] ${
                                                   isSelected
                                                     ? "bg-[#007AFF] text-white border-[#007AFF] shadow-md shadow-[#007AFF]/20"
-                                                    : "bg-white/80 backdrop-blur-md border-slate-200/90 text-slate-900 hover:border-[#007AFF]/50 hover:bg-white shadow-2xs"
+                                                    : "bg-white/80 border-slate-200/90 text-slate-900 hover:border-[#007AFF]/50 hover:bg-white shadow-2xs"
                                                 }`}
                                               >
                                                 <div className="flex items-center justify-between gap-3">
@@ -1976,7 +1976,7 @@ export default function KSLigaSite() {
                               /* Results UI (closed or already voted) */
                               <div className="space-y-4">
                                 {hasVoted && (
-                                  <div className="flex items-center gap-3 p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-800 text-xs font-bold backdrop-blur-md shadow-2xs">
+                                  <div className="flex items-center gap-3 p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-800 text-xs font-bold shadow-2xs">
                                     <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                                     <span>Дякуємо! Ваш голос успішно зараховано в загальну статистику.</span>
                                   </div>
@@ -1990,7 +1990,7 @@ export default function KSLigaSite() {
                                       return (
                                         <div
                                           key={candidate.id}
-                                          className="relative overflow-hidden p-4 rounded-2xl bg-white/80 backdrop-blur-xl border border-slate-200/90 shadow-sm space-y-3"
+                                          className="relative overflow-hidden p-4 rounded-2xl bg-white/80 border border-slate-200/90 shadow-sm space-y-3"
                                         >
                                           <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3 min-w-0">
@@ -2030,7 +2030,7 @@ export default function KSLigaSite() {
                                       const percentage = totalVotes > 0 ? ((candidate.votes / totalVotes) * 100).toFixed(1) : "0"
 
                                       return (
-                                        <div key={candidate.id} className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-slate-200/70 shadow-2xs space-y-2">
+                                        <div key={candidate.id} className="p-3.5 rounded-2xl bg-white/70 border border-slate-200/70 shadow-2xs space-y-2">
                                           <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3 min-w-0">
                                               <div className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center font-bold text-xs shrink-0">
@@ -2062,7 +2062,7 @@ export default function KSLigaSite() {
 
                                     {/* Rest of candidates */}
                                     {matchCandidates.length > 3 && (
-                                      <details className="group border border-slate-200/80 rounded-2xl overflow-hidden bg-white/60 backdrop-blur-md shadow-2xs">
+                                      <details className="group border border-slate-200/80 rounded-2xl overflow-hidden bg-white/60 shadow-2xs">
                                         <summary className="min-h-12 px-4 py-3 flex items-center justify-between gap-3 cursor-pointer list-none select-none text-xs font-bold text-slate-700 hover:bg-white/80 transition-colors [&::-webkit-details-marker]:hidden">
                                           <span className="flex items-center gap-2">
                                             <Users className="h-4 w-4 text-[#007AFF]" />

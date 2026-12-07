@@ -8,7 +8,7 @@
 
     --ks-ink: #07152c;
     --ks-ink-soft: #243a5e;
-    --ks-muted: #607391;
+    --ks-muted: #516784;
     --ks-blue: #0a84ff;
     --ks-blue-deep: #0063d8;
     --ks-cyan: #59c7ff;
@@ -24,8 +24,23 @@
     --glass-border: color-mix(in srgb, white 76%, #9ecbff 24%);
     --glass-border-soft: rgba(112, 159, 215, 0.22);
     --glass-highlight: rgba(255, 255, 255, 0.82);
-    --glass-blur: 30px;
-    --glass-saturate: 165%;
+    --glass-nav-blur: 14px;
+    --glass-nav-fill: #f4f8ff;
+    --glass-nav-filter: none;
+    --mobile-glass-gap: max(0.7rem, env(safe-area-inset-bottom, 0px));
+    --glass-nav-sheen: linear-gradient(165deg, #ffffff94, #ffffff00 57%, #b0d4ff26);
+    --glass-nav-shadow:
+      0 9px 26px rgba(32, 67, 117, 0.14),
+      0 1px 3px rgba(32, 67, 117, 0.07),
+      inset 0 1px 1px rgba(255, 255, 255, 0.96),
+      inset 0 -1px 1px rgba(86, 136, 205, 0.18);
+    --glass-surface: linear-gradient(155deg, #fff, #f0f6ff);
+    --glass-selection: linear-gradient(170deg, #fafcff, #dbeaff);
+    --glass-selection-ink: #08488b;
+    --glass-selection-shadow:
+      0 2px 6px rgba(32, 67, 117, 0.16),
+      inset 0 0 0 1px rgba(43, 100, 172, 0.18),
+      inset 0 1px 1px #fff;
     --glass-radius: 26px;
     --glass-radius-md: 20px;
     --glass-radius-sm: 15px;
@@ -103,11 +118,9 @@
     overflow-x: hidden;
     overscroll-behavior-y: contain;
     background:
-      radial-gradient(circle at 9% 3%, rgba(89, 199, 255, 0.38), transparent 30rem),
-      radial-gradient(circle at 92% 8%, rgba(10, 132, 255, 0.24), transparent 35rem),
-      radial-gradient(circle at 48% 105%, rgba(92, 151, 255, 0.18), transparent 40rem),
-      linear-gradient(145deg, #f9fcff 0%, #eff6ff 46%, #e9f1fb 100%);
-    background-attachment: fixed;
+      radial-gradient(ellipse at 8% 0, #bfe6ff, transparent 34rem),
+      radial-gradient(ellipse at 92% 0, #d0d9ff, transparent 36rem),
+      linear-gradient(150deg, #f7fbff, #edf4ff 48rem, #eff4fa 76rem);
     color: var(--ks-ink);
     font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
     font-feature-settings: "ss01", "cv02", "cv03", "cv04";
@@ -144,30 +157,6 @@
     position: relative;
   }
 
-  .app-shell::before,
-  .app-shell::after {
-    position: fixed;
-    z-index: -1;
-    width: min(42rem, 70vw);
-    aspect-ratio: 1;
-    border-radius: 999px;
-    filter: blur(92px);
-    content: "";
-    pointer-events: none;
-  }
-
-  .app-shell::before {
-    top: 7rem;
-    left: -19rem;
-    background: rgba(86, 197, 255, 0.2);
-  }
-
-  .app-shell::after {
-    right: -20rem;
-    bottom: 2rem;
-    background: rgba(39, 113, 255, 0.16);
-  }
-
   .liquid-glass-card,
   .ios-group-card,
   .glass-panel {
@@ -175,18 +164,10 @@
     overflow: hidden;
     border: 1px solid var(--glass-border);
     border-radius: var(--glass-radius);
-    background:
-      linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(246, 251, 255, 0.48)),
-      var(--glass-fill);
+    background: var(--glass-surface);
     box-shadow: var(--glass-shadow);
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
-  .liquid-glass-card::before,
-  .ios-group-card::before,
-  .glass-panel::before,
-  .glass-product-card::before,
   .glass-hero::before {
     position: absolute;
     inset: 0;
@@ -199,10 +180,6 @@
     pointer-events: none;
   }
 
-  .liquid-glass-card > *,
-  .ios-group-card > *,
-  .glass-panel > *,
-  .glass-product-card > *,
   .glass-hero > * {
     position: relative;
     z-index: 1;
@@ -210,18 +187,14 @@
 
   .liquid-glass-header {
     border-color: var(--glass-border-soft);
-    background: rgba(248, 252, 255, 0.72);
+    background: var(--glass-surface);
     box-shadow: 0 12px 34px rgba(21, 62, 111, 0.08);
-    backdrop-filter: blur(28px) saturate(165%);
-    -webkit-backdrop-filter: blur(28px) saturate(165%);
   }
 
   .app-header {
     border: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
     pointer-events: none;
   }
 
@@ -229,12 +202,18 @@
     width: calc(100% - 1.5rem);
     margin-top: 0.65rem;
     border: 1px solid var(--glass-border);
-    border-radius: 22px;
-    background: rgba(250, 253, 255, 0.76);
-    box-shadow: var(--glass-shadow-compact);
-    backdrop-filter: blur(26px) saturate(170%);
-    -webkit-backdrop-filter: blur(26px) saturate(170%);
+    border-radius: 28px;
     pointer-events: auto;
+  }
+
+  .app-header__inner,
+  .desktop-glass-nav .ios-segmented-control,
+  .mobile-glass-nav,
+  .mobile-menu-sheet {
+    background: var(--glass-nav-sheen), var(--glass-nav-fill);
+    box-shadow: var(--glass-nav-shadow);
+    -webkit-backdrop-filter: var(--glass-nav-filter);
+    backdrop-filter: var(--glass-nav-filter);
   }
 
   .brand-mark {
@@ -259,10 +238,16 @@
     padding: 0.32rem;
     border: 1px solid var(--glass-border);
     border-radius: 18px;
-    background: rgba(246, 251, 255, 0.66);
+    background: var(--glass-surface);
     box-shadow: var(--glass-shadow-compact);
-    backdrop-filter: blur(25px) saturate(170%);
-    -webkit-backdrop-filter: blur(25px) saturate(170%);
+  }
+
+  .desktop-glass-nav .ios-segmented-control {
+    border-radius: 999px;
+  }
+
+  .desktop-glass-nav .ios-segment {
+    border-radius: 999px;
   }
 
   .ios-segment {
@@ -287,18 +272,13 @@
   }
 
   .ios-segment[data-state="active"] {
-    color: white !important;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 48%),
-      linear-gradient(135deg, var(--ks-blue), var(--ks-blue-deep)) !important;
-    box-shadow:
-      0 8px 20px rgba(10, 132, 255, 0.26),
-      inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
-    transform: translateY(-1px);
+    color: var(--glass-selection-ink) !important;
+    background: var(--glass-selection) !important;
+    box-shadow: var(--glass-selection-shadow) !important;
   }
 
   .ios-segment[data-state="active"] svg {
-    color: white !important;
+    color: currentColor !important;
   }
 
   .ios-btn-primary,
@@ -332,8 +312,6 @@
     background: var(--glass-fill-soft);
     color: var(--ks-blue-deep);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(18px) saturate(150%);
-    -webkit-backdrop-filter: blur(18px) saturate(150%);
   }
 
   .ios-btn-primary:hover,
@@ -361,8 +339,6 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.76),
       0 4px 12px rgba(25, 67, 116, 0.04);
-    backdrop-filter: blur(18px) saturate(145%);
-    -webkit-backdrop-filter: blur(18px) saturate(145%);
     transition:
       border-color 180ms ease,
       background-color 180ms ease,
@@ -397,8 +373,6 @@
     font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.02em;
-    backdrop-filter: blur(16px) saturate(150%);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
   }
 
   .ios-section-header {
@@ -511,8 +485,6 @@
       0 24px 58px rgba(5, 37, 77, 0.22),
       inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     color: white;
-    backdrop-filter: blur(28px) saturate(150%);
-    -webkit-backdrop-filter: blur(28px) saturate(150%);
   }
 
   .obs-glass-widget {
@@ -544,12 +516,8 @@
     overflow: hidden;
     border: 1px solid var(--glass-border) !important;
     border-radius: 24px !important;
-    background:
-      linear-gradient(155deg, rgba(255, 255, 255, 0.76), rgba(244, 250, 255, 0.56)),
-      var(--glass-fill) !important;
+    background: var(--glass-surface) !important;
     box-shadow: var(--glass-shadow-compact) !important;
-    backdrop-filter: blur(24px) saturate(155%);
-    -webkit-backdrop-filter: blur(24px) saturate(155%);
     transition:
       transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
       box-shadow 260ms ease !important;
@@ -571,19 +539,15 @@
 
   .mobile-glass-nav {
     position: fixed;
-    right: 0.35rem;
-    bottom: max(0.65rem, env(safe-area-inset-bottom, 0px));
-    left: 0.35rem;
+    right: max(0.65rem, env(safe-area-inset-right, 0px));
+    bottom: var(--mobile-glass-gap);
+    left: max(0.65rem, env(safe-area-inset-left, 0px));
     z-index: 70;
-    padding: 0.28rem;
+    max-width: 28rem;
+    margin-inline: auto;
+    padding: 0.3rem;
     border: 1px solid var(--glass-border);
-    border-radius: 21px;
-    background: rgba(248, 252, 255, 0.76);
-    box-shadow:
-      0 20px 50px rgba(12, 47, 90, 0.2),
-      inset 0 1px 0 rgba(255, 255, 255, 0.88);
-    backdrop-filter: blur(28px) saturate(180%);
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border-radius: 999px;
   }
 
   .mobile-nav-grid {
@@ -602,11 +566,11 @@
     justify-content: center;
     gap: 0.16rem;
     padding: 0.25rem 0.02rem;
-    border-radius: 14px;
-    color: #647894;
-    font-size: clamp(0.48rem, 2.15vw, 0.56rem);
-    font-weight: 680;
-    letter-spacing: -0.035em;
+    border-radius: 999px;
+    color: var(--ks-muted);
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
     line-height: 1;
     transition:
       color 180ms ease,
@@ -615,8 +579,8 @@
   }
 
   .mobile-nav-button svg {
-    width: 1rem;
-    height: 1rem;
+    width: 1.12rem;
+    height: 1.12rem;
   }
 
   .mobile-nav-button span {
@@ -628,11 +592,9 @@
   }
 
   .mobile-nav-button.is-active {
-    color: white;
-    background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 50%),
-      linear-gradient(135deg, var(--ks-blue), var(--ks-blue-deep));
-    box-shadow: 0 8px 18px rgba(10, 132, 255, 0.25);
+    color: var(--glass-selection-ink);
+    background: var(--glass-selection);
+    box-shadow: var(--glass-selection-shadow);
   }
 
   .mobile-nav-button:active {
@@ -651,27 +613,21 @@
     width: 100%;
     height: 100%;
     border: 0;
-    background: rgba(7, 22, 44, 0.34);
-    backdrop-filter: blur(7px);
-    -webkit-backdrop-filter: blur(7px);
+    background: rgba(7, 22, 44, 0.42);
   }
 
   .mobile-menu-sheet {
     position: absolute;
-    right: 0.5rem;
-    bottom: calc(max(0.65rem, env(safe-area-inset-bottom, 0px)) + 4.35rem);
-    left: 0.5rem;
+    right: max(0.65rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--mobile-glass-gap) + 4.35rem);
+    left: max(0.65rem, env(safe-area-inset-left, 0px));
+    max-width: 28rem;
     max-height: calc(100dvh - 7rem);
+    margin-inline: auto;
     padding: 0.9rem;
     overflow-y: auto;
     border: 1px solid rgba(255, 255, 255, 0.78);
-    border-radius: 24px;
-    background:
-      radial-gradient(circle at 90% 0, rgba(126, 205, 255, 0.22), transparent 38%),
-      rgba(248, 252, 255, 0.9);
-    box-shadow: 0 28px 70px rgba(7, 32, 65, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(30px) saturate(180%);
-    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    border-radius: 28px;
     animation: glass-rise 260ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
@@ -796,7 +752,6 @@
     font-size: 0.75rem;
     font-weight: 750;
     transform: translateX(-50%);
-    backdrop-filter: blur(20px) saturate(150%);
   }
 
   .offline-banner svg {
@@ -825,7 +780,6 @@
     box-shadow: var(--glass-shadow-compact);
     color: var(--ks-ink);
     text-align: left;
-    backdrop-filter: blur(22px) saturate(150%);
     transition: transform 180ms ease, box-shadow 180ms ease;
   }
 
@@ -922,11 +876,10 @@
     overflow: hidden;
     border: 1px solid var(--glass-border);
     border-radius: 22px;
-    background: rgba(255, 255, 255, 0.62);
+    background: var(--glass-surface);
     box-shadow: var(--glass-shadow-compact);
     color: var(--ks-ink);
     text-decoration: none;
-    backdrop-filter: blur(24px) saturate(160%);
     transition: transform 180ms ease, box-shadow 180ms ease;
     text-align: left;
   }
@@ -1381,7 +1334,6 @@
     border-radius: 24px;
     background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(239, 247, 255, 0.61));
     box-shadow: var(--glass-shadow-compact);
-    backdrop-filter: blur(26px) saturate(160%);
   }
 
   .broadcast-card::before {
@@ -1488,9 +1440,8 @@
     padding: clamp(1rem, 3vw, 1.35rem);
     border: 1px solid var(--glass-border);
     border-radius: 22px;
-    background: rgba(255, 255, 255, 0.66);
+    background: var(--glass-surface);
     box-shadow: var(--glass-shadow-compact);
-    backdrop-filter: blur(24px) saturate(155%);
   }
 
   .detail-card--wide {
@@ -1706,8 +1657,6 @@
       radial-gradient(circle at 86% 82%, rgba(108, 99, 255, 0.2), transparent 36%),
       linear-gradient(145deg, rgba(247, 252, 255, 0.72), rgba(225, 241, 255, 0.55));
     box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    -webkit-backdrop-filter: blur(28px) saturate(155%);
-    backdrop-filter: blur(28px) saturate(155%);
   }
 
   .liquid-route-loader--fullscreen {
@@ -1749,14 +1698,12 @@
     padding: clamp(1.6rem, 5vw, 2.35rem);
     border: 1px solid rgba(255, 255, 255, 0.82);
     border-radius: 28px;
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.74), rgba(241, 249, 255, 0.54));
+    background: var(--glass-surface);
     box-shadow:
       0 24px 70px rgba(28, 85, 145, 0.18),
       inset 0 1px 0 rgba(255, 255, 255, 0.96),
       inset 0 -1px 0 rgba(109, 177, 235, 0.1);
     text-align: center;
-    -webkit-backdrop-filter: blur(34px) saturate(175%);
-    backdrop-filter: blur(34px) saturate(175%);
     animation: glass-rise 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
@@ -1970,8 +1917,6 @@
       radial-gradient(circle at 8% 0%, rgba(10, 132, 255, 0.11), transparent 34%),
       linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(239, 247, 255, 0.58));
     box-shadow: 0 16px 38px rgba(39, 91, 145, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    backdrop-filter: blur(20px) saturate(140%);
   }
 
   .calendar-archive summary {
@@ -2453,12 +2398,8 @@
 
 @media (max-width: 767px) {
   :root {
-    --glass-blur: 22px;
+    --glass-nav-blur: 10px;
     --glass-radius: 22px;
-  }
-
-  body {
-    background-attachment: scroll;
   }
 
   .calendar-archive-round__matches {
@@ -2468,7 +2409,7 @@
   .app-header__inner {
     width: calc(100% - 0.9rem);
     margin-top: 0.42rem;
-    border-radius: 19px;
+    border-radius: 24px;
   }
 
   .glass-product-card:hover {
@@ -2721,17 +2662,16 @@
   }
 }
 
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .liquid-glass-card,
-  .liquid-glass-header,
-  .ios-group-card,
-  .ios-segmented-control,
-  .glass-input,
-  .glass-badge,
-  .glass-panel,
-  .glass-product-card,
-  .mobile-glass-nav,
-  .mobile-menu-sheet {
-    background-color: rgba(248, 252, 255, 0.96) !important;
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-nav-fill: rgba(239, 247, 255, 0.8);
+    --glass-nav-filter: blur(var(--glass-nav-blur)) saturate(140%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass-nav-fill: #f4f8ff;
+    --glass-nav-filter: none;
   }
 }
