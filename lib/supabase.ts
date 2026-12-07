@@ -65,7 +65,7 @@ export interface Match {
   away_score: number | null
   is_finished: boolean
   championship_id: number
-  match_time?: string
+  match_time?: string | null
   cup_stage?: string
   cup_fixture_id?: string | null
   cup_leg?: number | null

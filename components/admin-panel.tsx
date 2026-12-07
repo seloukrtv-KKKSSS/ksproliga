@@ -104,6 +104,7 @@ import { DeleteMatchDialog } from "@/components/admin/delete-match-dialog"
 import type { MatchDeletionPlan } from "@/lib/database"
 import { MatchEventEditor, type EditableMatchEvent } from "@/components/admin/match-event-editor"
 import { PlayerStatisticsModule } from "@/components/admin/player-statistics-module"
+import { ScheduleTimeField } from "@/components/admin/schedule-time-field"
 import { normalizeRoster, normalizePlayerName, playerNameKey } from "@/lib/player-stats"
 import { telegramRequest, type TelegramAccess } from "@/lib/telegram-admin"
 
@@ -287,7 +288,7 @@ export function AdminPanel({
   }, [refreshTelegramAccess])
   const canScheduleTelegram = Boolean(telegramAccess?.channel?.enabled && telegramAccess.channel.announcements_enabled)
   const includeTelegram = Boolean(telegramAccess?.channel)
-  const telegramLeadHours = matchForm.telegram_announce_hours ? Number(matchForm.telegram_announce_hours) : null
+  const telegramLeadHours = matchForm.match_time && matchForm.telegram_announce_hours ? Number(matchForm.telegram_announce_hours) : null
   const telegramLeadMinutes = telegramLeadHours === null ? null : Math.round(telegramLeadHours * 60)
   const validTelegramLead = telegramLeadMinutes !== null && Number.isInteger(telegramLeadMinutes) && telegramLeadMinutes >= 1 && telegramLeadMinutes <= 2_147_483_647
   const telegramKickoff = matchForm.date && matchForm.match_time
@@ -827,8 +828,8 @@ export function AdminPanel({
       alert("Вкажіть коректне посилання YouTube: youtube.com/watch, youtu.be, youtube.com/live або youtube.com/embed.")
       return
     }
-    if (canScheduleTelegram && youtubeUrl && telegramLeadMinutes !== null && (!matchTime || !validTelegramLead)) {
-      alert("Вкажіть час матчу й коректний інтервал для анонсу від однієї хвилини.")
+    if (canScheduleTelegram && youtubeUrl && telegramLeadMinutes !== null && !validTelegramLead) {
+      alert("Вкажіть коректний інтервал для анонсу від однієї хвилини.")
       return
     }
     if (telegramAccess?.canPublish && !matchForm.is_technical_defeat && matchForm.is_finished &&
@@ -854,7 +855,7 @@ export function AdminPanel({
             : null,
         is_finished: matchForm.is_technical_defeat ? true : matchForm.is_finished,
         championship_id: currentChampionshipId,
-        match_time: matchTime || undefined,
+        match_time: matchTime || null,
         youtube_url: youtubeUrl,
         ...(canScheduleTelegram ? { telegram_announce_minutes: youtubeUrl ? telegramLeadMinutes : null } : {}),
         cup_stage: currentChampionship?.tournament_type === "cup" ? (matchForm.cup_stage || undefined) : undefined,
@@ -1934,19 +1935,12 @@ export function AdminPanel({
                       className="bg-slate-50 border-slate-200 text-slate-900 rounded-lg h-10 mt-1"
                     />
                   </div>
-                  <div>
-                    <Label htmlFor="match-time" className="text-slate-700 font-semibold text-xs">
-                      Час матчу (за Києвом)
-                    </Label>
-                    <Input
-                      id="match-time"
-                      type="time"
-                      step={60}
-                      value={matchForm.match_time}
-                      onChange={(e) => setMatchForm({ ...matchForm, match_time: e.target.value })}
-                      className="bg-slate-50 border-slate-200 text-slate-900 rounded-lg h-10 mt-1"
-                    />
-                  </div>
+                  <ScheduleTimeField
+                    id="match-time"
+                    label="Час матчу (за Києвом)"
+                    value={matchForm.match_time}
+                    onChange={(value) => setMatchForm((previous) => ({ ...previous, match_time: value }))}
+                  />
                 </div>
                 <div className="rounded-xl border border-red-100 bg-red-50/60 p-3.5">
                   <Label htmlFor="match-youtube-url" className="flex items-center gap-2 text-slate-800 font-semibold text-xs">
@@ -1970,10 +1964,12 @@ export function AdminPanel({
                   {canScheduleTelegram && matchForm.youtube_url.trim() && !matchForm.is_finished && !matchForm.is_technical_defeat && (
                     <div className="mt-3 space-y-2 border-t border-red-100 pt-3">
                       <Label htmlFor="match-telegram-lead" className="text-xs font-semibold text-slate-800">За скільки годин до матчу опублікувати анонс у Telegram</Label>
-                      <Input id="match-telegram-lead" type="number" step="any" min="0.016" placeholder="Наприклад, 2 або 0,5"
+                      <Input id="match-telegram-lead" type="number" step="any" min="0.016" placeholder="Наприклад, 2 або 0,5" disabled={!matchForm.match_time}
                         value={matchForm.telegram_announce_hours}
                         onChange={(event) => setMatchForm({ ...matchForm, telegram_announce_hours: event.target.value })} />
-                      <p className="text-xs text-slate-600">{telegramAnnouncementAt
+                      <p className="text-xs text-slate-600">{!matchForm.match_time
+                        ? "Анонс можна запланувати після вибору часу матчу."
+                        : telegramAnnouncementAt
                         ? `Час анонсу за Києвом: ${formatDateTimeForViewer(telegramAnnouncementAt, "uk-UA", TOURNAMENT_TIME_ZONE)}.`
                         : "Порожнє поле вимикає анонс для цього матчу."}</p>
                     </div>
@@ -2314,12 +2310,10 @@ export function AdminPanel({
                           <Calendar className="h-3.5 w-3.5 text-slate-400" />
                           {match.date}
                         </span>
-                        {match.match_time && (
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="h-3.5 w-3.5 text-slate-400" />
-                            {formatTime(match.match_time)}
-                          </span>
-                        )}
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 text-slate-400" />
+                          {formatTime(match.match_time) || "Час уточнюється"}
+                        </span>
                         {(() => {
                           const statusInfo = getMatchStatusInfo(match)
                           return (

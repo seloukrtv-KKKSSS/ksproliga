@@ -1,7 +1,7 @@
 import type { Championship, Match, Team } from "./supabase"
 import { getMatchDateTime } from "./match-utils"
 
-export function formatTime(timeStr?: string): string {
+export function formatTime(timeStr?: string | null): string {
   if (!timeStr) return ""
   const parts = timeStr.trim().split(":")
   if (parts.length >= 2) {

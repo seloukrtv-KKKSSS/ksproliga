@@ -118,9 +118,11 @@ try {
   assert.equal((await q("select legs from cup_fixtures where championship_id=8 and id='third-place'"))[0].legs,2)
   assert.equal((await q("select legs from cup_fixtures where championship_id=8 and id='ko-2-1'"))[0].legs,1)
   await assert.rejects(q("select set_cup_stage_legs(8,2,3,2,true)"),/один або два/)
-  const c5 = await configFor(5,5)
+  const c5 = { ...await configFor(5,5), time: "" }
   await publish(5,c5)
   assert.equal((await q("select count(*)::int count from matches m join cup_fixtures f on f.championship_id=m.championship_id and f.id=m.cup_fixture_id where m.championship_id=5 and f.stage=1"))[0].count,1,"Byes do not create fake opponents or matches")
+  const [undatedTime] = await q("select match_time from matches where championship_id=5 and match_time is not null limit 1")
+  assert.equal(undatedTime, undefined, "Publishing with time to be confirmed leaves kickoff time unset")
   const bye = (await q("select * from cup_fixtures where championship_id=5 and id='ko-1-1'"))[0]
   assert.equal(bye.resolved,true)
   assert.ok(bye.winner_team_id)
@@ -132,6 +134,10 @@ try {
   await q("select schedule_cup_fixture(6,'ko-1-2','2026-12-01','14:00',3,'Моя стадія',1)")
   assert.equal((await games(6,"ko-1-2"))[0].cup_stage,"Моя стадія")
   await assert.rejects(q("select schedule_cup_fixture(6,'ko-1-2','2026-12-02','15:00',3,'Моя стадія',1)"), /змінилися/)
+  await q("select schedule_cup_fixture(6,'ko-1-2','2026-12-02',null,3,'Моя стадія',2)")
+  const [unscheduledTime] = await games(6,"ko-1-2")
+  assert.equal(unscheduledTime.match_time, null, "Clearing kickoff removes the previously scheduled time")
+  assert.equal((await q("select scheduled_time from cup_fixtures where championship_id=6 and id='ko-1-2'"))[0].scheduled_time, null)
   const renamedTeam = (await q("select * from teams where id=$1",[c6.teamIds[0]]))[0]
   await q("update teams set name='Renamed Cup Team' where id=$1",[renamedTeam.id])
   assert.equal((await games(6,"ko-1-1"))[0].home_team,"Renamed Cup Team")
