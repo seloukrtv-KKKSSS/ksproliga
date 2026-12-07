@@ -878,15 +878,15 @@ export default function KSLigaSite() {
                     })()}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="max-w-[calc(100vw-1.5rem)] min-w-[220px]">
+                <SelectContent sideOffset={6}>
                   {sortedChampionshipsList.map((championship: Championship) => (
                     <SelectItem
                       key={championship.id}
                       value={championship.id.toString()}
-                      className="text-slate-900 hover:bg-slate-100/80 focus:bg-slate-100/80 text-xs font-medium cursor-pointer rounded-lg py-2 px-2 text-left"
+                      className="text-xs font-medium"
                     >
-                      <span className="flex items-center justify-between gap-2 w-full">
-                        <span className="flex items-center gap-1.5 truncate">
+                      <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <span className="flex min-w-0 flex-1 basis-40 items-start gap-1.5">
                           <span className="shrink-0">
                             {championship.tournament_type === "league" ? (
                               <Trophy className="h-3.5 w-3.5 text-[#007AFF]" />
@@ -894,8 +894,7 @@ export default function KSLigaSite() {
                               <Crown className="h-3.5 w-3.5 text-[#007AFF]" />
                             )}
                           </span>
-                          <span className="font-semibold text-slate-900 truncate">{championship.name}</span>
-                          <span className="text-slate-500 text-[10px]">({championship.season})</span>
+                          <span className="min-w-0 font-semibold">{championship.name} <span className="whitespace-nowrap text-[10px] font-normal text-slate-500">({championship.season})</span></span>
                         </span>
                         {championship.is_active && (
                           <span className="text-emerald-600 font-bold text-[9px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 shrink-0 ml-1">

@@ -1385,15 +1385,14 @@ export function AdminPanel({
               value={currentChampionshipId.toString()}
               onValueChange={(value) => onChampionshipChange(Number.parseInt(value))}
             >
-              <SelectTrigger className="w-full sm:w-56 bg-white/10 border border-blue-400/30 text-white backdrop-blur-md hover:bg-white/20 transition-all rounded-xl h-11 text-xs sm:text-sm font-bold">
+              <SelectTrigger className="font-bold sm:w-72" title={currentChampionship?.name}>
                 <SelectValue placeholder="Оберіть чемпіонат" />
               </SelectTrigger>
-              <SelectContent className="bg-slate-900/95 backdrop-blur-md border-blue-400/30 text-white">
+              <SelectContent sideOffset={6}>
                 {sortedChampionships.map((championship) => (
                   <SelectItem
                     key={championship.id}
                     value={championship.id.toString()}
-                    className="text-white hover:bg-slate-800/80 text-xs sm:text-sm font-medium py-2 cursor-pointer"
                   >
                     {championship.name} ({championship.season})
                     {championship.is_active ? " (Активний)" : ""}
