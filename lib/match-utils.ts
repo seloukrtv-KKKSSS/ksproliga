@@ -1,4 +1,7 @@
 import type { Match } from "@/lib/supabase"
+import { getScheduledMatchTime, UNCONFIRMED_MATCH_DATE, UNCONFIRMED_MATCH_TIME } from "./schedule.mjs"
+
+export { getScheduledMatchTime, UNCONFIRMED_MATCH_DATE, UNCONFIRMED_MATCH_TIME } from "./schedule.mjs"
 
 export const TOURNAMENT_TIME_ZONE = "Europe/Kyiv"
 
@@ -133,8 +136,8 @@ export function formatInstantForViewer(
 
 // Match dates and clock times are entered in Kyiv, regardless of the admin's device.
 export function getMatchStartIso(match: Pick<Match, "date" | "match_time">): string | null {
-  const time = match.match_time?.trim().slice(0, 5)
-  return time ? parseDateTimeInTimeZone(`${match.date}T${time}`) : null
+  const time = getScheduledMatchTime(match.match_time)
+  return match.date && time ? parseDateTimeInTimeZone(`${match.date}T${time}`) : null
 }
 
 export function formatMatchDateTimeForViewer(
@@ -146,26 +149,30 @@ export function formatMatchDateTimeForViewer(
   const start = getMatchStartIso(match)
   if (start) return formatInstantForViewer(start, timeZone, mode, dateStyle)
 
-  // With no kickoff time there is no instant to convert. Preserve the scheduled date.
-  if (mode === "time") return "Час уточнюється"
-  const dateText = formatInstantForViewer(`${match.date}T00:00:00Z`, "UTC", "date", dateStyle)
-  return mode === "date" ? dateText : `${dateText} · Час уточнюється`
+  const time = getScheduledMatchTime(match.match_time)
+  const timeText = !match.date && time ? `${time} за Києвом` : UNCONFIRMED_MATCH_TIME
+  if (mode === "time") return timeText
+  const dateText = match.date
+    ? formatInstantForViewer(`${match.date}T00:00:00Z`, "UTC", "date", dateStyle)
+    : UNCONFIRMED_MATCH_DATE
+  return mode === "date" ? dateText : `${dateText} · ${timeText}`
 }
 
 export function getMatchDateRangeForViewer(matches: Match[], timeZone: string): [Match, Match] | [] {
   // Unknown kickoffs retain their scheduled date, so range endpoints must follow
   // displayed dates rather than the noon fallback used to order unscheduled matches.
-  const datedMatches = matches.map((match) => ({
+  const datedMatches = matches.flatMap((match) => match.date ? [{
     match,
     date: formatDateTimeForTimeZoneInput(getMatchStartIso(match), timeZone).slice(0, 10) || match.date,
-  })).sort((a, b) => a.date.localeCompare(b.date))
+  }] : []).sort((a, b) => a.date.localeCompare(b.date))
   const first = datedMatches[0]
   const last = datedMatches.at(-1)
   return first && last ? [first.match, last.match] : []
 }
 
-export function getMatchDateTime(match: Pick<Match, "date" | "match_time">): Date {
-  const time = match.match_time?.slice(0, 5) || "12:00"
+export function getMatchDateTime(match: Pick<Match, "date" | "match_time">): Date | null {
+  if (!match.date) return null
+  const time = getScheduledMatchTime(match.match_time) ?? "12:00"
   const value = parseDateTimeInTimeZone(`${match.date}T${time}`)
   if (value) return new Date(value)
 
@@ -173,15 +180,24 @@ export function getMatchDateTime(match: Pick<Match, "date" | "match_time">): Dat
   return Number.isNaN(fallback.getTime()) ? new Date(match.date) : fallback
 }
 
+export function compareMatchesByDate(a: Match, b: Match, descending = false): number {
+  const aTime = getMatchDateTime(a)?.getTime()
+  const bTime = getMatchDateTime(b)?.getTime()
+  if (aTime == null || bTime == null) return Number(aTime == null) - Number(bTime == null)
+  return descending ? bTime - aTime : aTime - bTime
+}
+
 export function getNextMatchGroup(matches: Match[]): Match[] {
   const matchesWithStartTime = matches
-    .map((match) => ({ match, startTime: getMatchDateTime(match).getTime() }))
-    .sort((a, b) => a.startTime - b.startTime || a.match.id - b.match.id)
+    .map((match) => ({ match, startTime: getMatchDateTime(match)?.getTime() ?? Infinity }))
+    .sort((a, b) => (a.startTime === Infinity && b.startTime === Infinity
+      ? a.match.round - b.match.round
+      : a.startTime - b.startTime) || a.match.id - b.match.id)
   const firstMatch = matchesWithStartTime[0]
   if (!firstMatch) return []
 
   return matchesWithStartTime
-    .filter(({ startTime }) => startTime === firstMatch.startTime)
+    .filter(({ match, startTime }) => startTime === firstMatch.startTime && (Number.isFinite(startTime) || match.round === firstMatch.match.round))
     .map(({ match }) => match)
 }
 
@@ -232,7 +248,8 @@ export function getMatchBroadcastState(
   now = new Date(),
 ): MatchBroadcastState {
   if (match.is_finished) return "recording"
-  return getMatchDateTime(match).getTime() > now.getTime() ? "scheduled" : "broadcast"
+  const start = getMatchStartIso(match)
+  return !start || Date.parse(start) > now.getTime() ? "scheduled" : "broadcast"
 }
 
 export function getMatchBroadcastLabel(
@@ -269,10 +286,22 @@ function escapeIcs(value: string): string {
 }
 
 export function createMatchCalendarEvent(match: Match, origin = "https://ksliga.com"): string {
-  const start = getMatchDateTime(match)
-  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+  if (!match.date) return ""
+  const kickoff = getMatchStartIso(match)
+  const start = kickoff ? new Date(kickoff) : null
+  const dates = start ? [
+    `DTSTART:${toIcsDate(start)}`,
+    `DTEND:${toIcsDate(new Date(start.getTime() + 2 * 60 * 60 * 1000))}`,
+  ] : [`DTSTART;VALUE=DATE:${match.date.replaceAll("-", "")}`]
   const title = `${match.home_team} — ${match.away_team}`
   const url = `${origin.replace(/\/$/, "")}/matches/${match.id}`
+  const alarm = start ? [
+    "BEGIN:VALARM",
+    "TRIGGER:-PT60M",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${escapeIcs(`Скоро матч ${title}`)}`,
+    "END:VALARM",
+  ] : []
 
   return [
     "BEGIN:VCALENDAR",
@@ -283,16 +312,11 @@ export function createMatchCalendarEvent(match: Match, origin = "https://ksliga.
     "BEGIN:VEVENT",
     `UID:match-${match.id}@ksliga.com`,
     `DTSTAMP:${toIcsDate(new Date())}`,
-    `DTSTART:${toIcsDate(start)}`,
-    `DTEND:${toIcsDate(end)}`,
+    ...dates,
     `SUMMARY:${escapeIcs(title)}`,
-    `DESCRIPTION:${escapeIcs(`Матч KS LIGA. Деталі: ${url}`)}`,
+    `DESCRIPTION:${escapeIcs(`Матч KS LIGA. ${start ? "" : `${UNCONFIRMED_MATCH_TIME}. `}Деталі: ${url}`)}`,
     `URL:${url}`,
-    "BEGIN:VALARM",
-    "TRIGGER:-PT60M",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${escapeIcs(`Скоро матч ${title}`)}`,
-    "END:VALARM",
+    ...alarm,
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n")

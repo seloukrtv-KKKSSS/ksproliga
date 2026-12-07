@@ -85,6 +85,9 @@ export function LocalMatchDateTime({
 }: DisplayProps & { match: Pick<Match, "date" | "match_time"> }) {
   const timeZone = useViewerTimeZone()
   const start = getMatchStartIso(match)
+  if (!match.date) {
+    return <span className={className}>{formatMatchDateTimeForViewer(match, timeZone || "UTC", mode, dateStyle)}</span>
+  }
   const title = !start
     ? "Дата за розкладом у Києві; час початку уточнюється"
     : timeZone ? `Ваш місцевий час (${timeZone})` : undefined

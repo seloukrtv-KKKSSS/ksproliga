@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 
 import {
+  createMatchCalendarEvent,
   formatDateTimeForTimeZoneInput,
   formatDateTimeForViewer,
   formatInstantForViewer,
@@ -103,7 +104,7 @@ assert.equal(
 )
 
 // A missing kickoff is a date-only schedule; never invent noon or shift that date.
-for (const missingTime of [null, undefined, "", "   "]) {
+for (const missingTime of [null, undefined, "", "   ", "00:00", "00:00:00"]) {
   const fixture = match(1, "2026-01-01", missingTime)
   assert.equal(getMatchStartIso(fixture), null)
   for (const timeZone of ["Europe/Kyiv", "America/Los_Angeles", "Pacific/Kiritimati"]) {
@@ -112,6 +113,20 @@ for (const missingTime of [null, undefined, "", "   "]) {
     assert.equal(formatMatchDateTimeForViewer(fixture, timeZone), "01.01.2026 · Час уточнюється")
   }
 }
+
+const undated = { ...match(1, null, "00:00:00"), round: 1, home_team: "Факел", away_team: "Карпати" }
+const dateOnly = { ...undated, date: "2026-01-01" }
+assert.equal(formatMatchDateTimeForViewer(undated, "Europe/Kyiv"), "Дата уточнюється · Час уточнюється")
+assert.equal(formatMatchDateTimeForViewer({ ...undated, match_time: "18:30" }, "Asia/Kathmandu"), "Дата уточнюється · 18:30 за Києвом")
+assert.equal(getMatchDateTime(undated), null)
+assert.deepEqual(getMatchDateRangeForViewer([undated], "Europe/Kyiv"), [])
+assert.deepEqual(getNextMatchGroup([undated, { ...undated, id: 2, round: 2 }]), [undated])
+assert.equal(getMatchBroadcastState(dateOnly, new Date("2026-01-02")), "scheduled")
+assert.equal(createMatchCalendarEvent(undated), "")
+const allDayEvent = createMatchCalendarEvent(dateOnly)
+assert.match(allDayEvent, /DTSTART;VALUE=DATE:20260101/)
+assert.match(allDayEvent, /Час уточнюється/)
+assert.doesNotMatch(allDayEvent, /BEGIN:VALARM/)
 
 // A range mixing known and unknown kickoffs must follow displayed calendar dates.
 const mixedRange = [match(1, "2026-09-06", null), match(2, "2026-09-06", "12:30")]

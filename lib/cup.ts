@@ -1,5 +1,6 @@
 import type { Match, Team } from "./supabase"
 import type { LeagueStanding } from "./league-utils"
+import { getScheduledMatchTime } from "./schedule.mjs"
 
 export type CupSource = { kind: "team"; teamId: number } | { kind: "group"; groupId: string; rank: number } | { kind: "winner" | "loser"; fixtureId: string } | { kind: "bye" }
 export interface CupGroup { id: string; name: string; teamIds: number[] }
@@ -35,7 +36,7 @@ export interface CupFixture {
   home_source: CupSource
   away_source: CupSource
   legs: 1 | 2
-  scheduled_date: string
+  scheduled_date: string | null
   scheduled_time: string | null
   leg_gap_days: number
   resolved?: boolean
@@ -86,7 +87,8 @@ export function getCupFirstRoundSources(config: CupConfig): CupSource[] {
   return order.map((seed) => seeds[seed - 1] ?? { kind: "bye" })
 }
 
-function dateOffset(date: string, days: number): string {
+function dateOffset(date: string, days: number): string | null {
+  if (!date) return null
   const instant = new Date(`${date}T12:00:00Z`)
   instant.setUTCDate(instant.getUTCDate() + days)
   return instant.toISOString().slice(0, 10)
@@ -97,7 +99,7 @@ export function validateCupConfig(config: CupConfig, teams: Team[]): void {
   if (!["knockout", "groups_knockout", "groups"].includes(config.mode) || ![1, 2].includes(config.groupLegs) || ![1, 2].includes(config.knockoutLegs) || ![1, 2].includes(config.finalLegs) || !["difference", "wins"].includes(config.tieBreak)) throw new Error("Перевірте формат і кількість матчів.")
   const validIds = new Set(teams.map((team) => team.id))
   if (config.teamIds.length < 2 || config.teamIds.length > 128 || new Set(config.teamIds).size !== config.teamIds.length || config.teamIds.some((id) => !validIds.has(id))) throw new Error("Оберіть від 2 до 128 різних команд цього турніру.")
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(config.startDate) || Number.isNaN(Date.parse(`${config.startDate}T12:00:00Z`))) throw new Error("Вкажіть дату початку.")
+  if (config.startDate && (!/^\d{4}-\d{2}-\d{2}$/.test(config.startDate) || Number.isNaN(Date.parse(`${config.startDate}T12:00:00Z`)))) throw new Error("Вкажіть коректну дату початку.")
   if (!Number.isInteger(config.intervalDays) || config.intervalDays < 0 || config.intervalDays > 60) throw new Error("Інтервал між турами має бути від 0 до 60 днів.")
   if (config.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(config.time)) throw new Error("Вкажіть час у форматі ГГ:ХХ.")
   for (const points of Object.values(config.points)) if (!Number.isInteger(points) || points < 0 || points > 10) throw new Error("За результат можна нараховувати від 0 до 10 очок.")
@@ -127,6 +129,7 @@ export function validateCupConfig(config: CupConfig, teams: Team[]): void {
 
 export function buildCupFixtures(config: CupConfig, teams: Team[]): CupFixture[] {
   validateCupConfig(config, teams)
+  const scheduledTime = getScheduledMatchTime(config.time)
   const result: CupFixture[] = []
   let groupRounds = 0
   if (config.mode !== "knockout") config.groups.forEach((group) => {
@@ -141,7 +144,7 @@ export function buildCupFixtures(config: CupConfig, teams: Team[]): CupFixture[]
         for (let leg = 0; leg < config.groupLegs; leg++) {
           const reverse = (turn % 2 === 1 && pair === 0) !== (leg === 1)
           const round = turn + 1 + leg * rounds
-          result.push({ id: `${group.id}-${round}-${pair + 1}`, stage: 0, position: result.length, round, label: group.name, group_id: group.id, home_source: { kind: "team", teamId: reverse ? b : a }, away_source: { kind: "team", teamId: reverse ? a : b }, legs: 1, scheduled_date: dateOffset(config.startDate, (round - 1) * config.intervalDays), scheduled_time: config.time || null, leg_gap_days: config.intervalDays })
+          result.push({ id: `${group.id}-${round}-${pair + 1}`, stage: 0, position: result.length, round, label: group.name, group_id: group.id, home_source: { kind: "team", teamId: reverse ? b : a }, away_source: { kind: "team", teamId: reverse ? a : b }, legs: 1, scheduled_date: dateOffset(config.startDate, (round - 1) * config.intervalDays), scheduled_time: scheduledTime, leg_gap_days: config.intervalDays })
         }
       }
       rotation.splice(1, 0, rotation.pop()!)
@@ -159,10 +162,10 @@ export function buildCupFixtures(config: CupConfig, teams: Team[]): CupFixture[]
     const next: CupSource[] = []
     for (let pair = 0; pair < count; pair++) {
       const id = `ko-${stage}-${pair + 1}`
-      result.push({ id, stage, position: pair, round, label, group_id: null, home_source: sources[pair * 2], away_source: sources[pair * 2 + 1], legs, scheduled_date: dateOffset(config.startDate, (round - 1) * config.intervalDays), scheduled_time: config.time || null, leg_gap_days: config.intervalDays })
+      result.push({ id, stage, position: pair, round, label, group_id: null, home_source: sources[pair * 2], away_source: sources[pair * 2 + 1], legs, scheduled_date: dateOffset(config.startDate, (round - 1) * config.intervalDays), scheduled_time: scheduledTime, leg_gap_days: config.intervalDays })
       next.push({ kind: "winner", fixtureId: id })
     }
-    if (count === 1 && config.thirdPlace) result.push({ id: "third-place", stage, position: 1, round, label: "За третє місце", group_id: null, home_source: { kind: "loser", fixtureId: `ko-${stage - 1}-1` }, away_source: { kind: "loser", fixtureId: `ko-${stage - 1}-2` }, legs: config.stageLegs?.["third-place"] ?? 1, scheduled_date: dateOffset(config.startDate, (round - 1) * config.intervalDays), scheduled_time: config.time || null, leg_gap_days: config.intervalDays })
+    if (count === 1 && config.thirdPlace) result.push({ id: "third-place", stage, position: 1, round, label: "За третє місце", group_id: null, home_source: { kind: "loser", fixtureId: `ko-${stage - 1}-1` }, away_source: { kind: "loser", fixtureId: `ko-${stage - 1}-2` }, legs: config.stageLegs?.["third-place"] ?? 1, scheduled_date: dateOffset(config.startDate, (round - 1) * config.intervalDays), scheduled_time: scheduledTime, leg_gap_days: config.intervalDays })
     sources = next
     stage++
     round += legs

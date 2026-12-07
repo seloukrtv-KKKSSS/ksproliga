@@ -113,7 +113,7 @@ async function channelStatus(db: SupabaseClient, profile: Profile, channel: Chan
 function eligible(kind: Kind, match: Match) {
   return kind === "result"
     ? match.is_finished && !match.is_technical_defeat && match.home_score !== null && match.away_score !== null
-    : !match.is_finished && Boolean(match.match_time && match.telegram_announce_minutes && youtubeLink(match.youtube_url))
+    : !match.is_finished && Boolean(match.date && match.match_time && !match.match_time.startsWith("00:00") && match.telegram_announce_minutes && youtubeLink(match.youtube_url))
 }
 
 async function buildPost(db: SupabaseClient, kind: Kind, match: Match, channel: Channel, note: string, customText: string | null) {

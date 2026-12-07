@@ -4,8 +4,10 @@ import { useId } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { UNCONFIRMED_MATCH_DATE, UNCONFIRMED_MATCH_TIME } from "@/lib/match-utils"
 
-export function ScheduleTimeField({ id, label, value, onChange }: {
+export function ScheduleField({ type, id, label, value, onChange }: {
+  type: "date" | "time"
   id?: string
   label: string
   value: string
@@ -20,8 +22,8 @@ export function ScheduleTimeField({ id, label, value, onChange }: {
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <Input
           id={inputId}
-          type="time"
-          step={60}
+          type={type}
+          step={type === "time" ? 60 : undefined}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className="h-10 min-w-0 flex-auto basis-28"
@@ -34,7 +36,7 @@ export function ScheduleTimeField({ id, label, value, onChange }: {
           onClick={() => onChange("")}
           className="shrink-0 text-xs aria-pressed:border-blue-300 aria-pressed:bg-blue-50 aria-pressed:text-blue-900"
         >
-          Час уточнюється
+          {type === "date" ? UNCONFIRMED_MATCH_DATE : UNCONFIRMED_MATCH_TIME}
         </Button>
       </div>
     </div>

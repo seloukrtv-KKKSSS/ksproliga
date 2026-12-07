@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import { ArrowLeft, CalendarDays, MapPin, Shield, Target, Trophy, Users } from "lucide-react"
 import { getChampionships, getMatchesForTeam, getPlayers, getTeamById, getTeams } from "@/lib/database"
 import { buildLeagueTable } from "@/lib/league-utils"
-import { formatMatchScore, getMatchDateTime } from "@/lib/match-utils"
+import { compareMatchesByDate, formatMatchScore } from "@/lib/match-utils"
 import { SafeImage } from "@/components/safe-image"
 import { LocalMatchDateTime, ViewerTimeZoneNote } from "@/components/local-time"
 import { getSafeReturnTo, withReturnTo, type ReturnToParam } from "@/lib/detail-navigation"
@@ -48,8 +48,8 @@ export default async function TeamPage({ params, searchParams }: TeamPageProps) 
   const teamPlayers = players.filter((player) => normalizeName(player.team) === normalizeName(team.name))
   const rosterNames = team.roster ?? teamPlayers.map((player) => player.name)
   const finished = matches.filter((match) => match.is_finished)
-  const upcoming = matches.filter((match) => !match.is_finished).sort((a, b) => getMatchDateTime(a).getTime() - getMatchDateTime(b).getTime())
-  const recent = [...finished].sort((a, b) => getMatchDateTime(b).getTime() - getMatchDateTime(a).getTime()).slice(0, 5)
+  const upcoming = matches.filter((match) => !match.is_finished).sort(compareMatchesByDate)
+  const recent = [...finished].sort((a, b) => compareMatchesByDate(a, b, true)).slice(0, 5)
   const backHref = getSafeReturnTo(returnTo, "/?section=table")
   const currentHref = withReturnTo(`/teams/${team.id}`, backHref)
 

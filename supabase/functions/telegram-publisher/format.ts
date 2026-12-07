@@ -3,7 +3,7 @@ export type Kind = "result" | "announcement"
 export interface Match {
   id: number
   championship_id: number
-  date: string
+  date: string | null
   match_time: string | null
   home_team: string
   away_team: string
@@ -66,7 +66,8 @@ export function formatPost(
     home && "⚽ " + match.home_team + " — " + home,
     away && "⚽ " + match.away_team + " — " + away,
   ].filter(Boolean).join("\n")
-  const [year, month, day] = match.date.split("-")
+  const date = match.date ? match.date.split("-").reverse().join(".") : "Дата уточнюється"
+  const time = match.match_time?.slice(0, 5)
   const values: Record<string, string> = {
     competition: [championship, match.cup_stage || (match.round ? match.round + "-й тур" : "")].filter(Boolean).join(" · "),
     home: match.home_team,
@@ -75,7 +76,7 @@ export function formatPost(
     goals: kind === "result" ? goalLines : "",
     penalties: kind === "result" && match.penalty_home !== null && match.penalty_away !== null
       ? "Пенальті " + match.penalty_home + ":" + match.penalty_away : "",
-    kickoff: [day + "." + month + "." + year, match.match_time?.slice(0, 5), "за Києвом"].filter(Boolean).join(" · "),
+    kickoff: `${date} · ${time && time !== "00:00" ? `${time} · за Києвом` : "Час уточнюється"}`,
     tournament: championship,
   }
   const lines = template.replace(/\{([a-z_]+)\}/g, (original, key: string) =>

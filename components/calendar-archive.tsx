@@ -7,7 +7,7 @@ import { LocalMatchDateTime, useViewerTimeZone } from "@/components/local-time"
 import { SafeImage } from "@/components/safe-image"
 import { YouTubeExternalLink } from "@/components/youtube-external-link"
 import { withReturnTo } from "@/lib/detail-navigation"
-import { formatMatchDateTimeForViewer, formatMatchScore, getMatchDateRangeForViewer, getMatchDateTime, TOURNAMENT_TIME_ZONE } from "@/lib/match-utils"
+import { compareMatchesByDate, formatMatchDateTimeForViewer, formatMatchScore, getMatchDateRangeForViewer, TOURNAMENT_TIME_ZONE, UNCONFIRMED_MATCH_DATE } from "@/lib/match-utils"
 import type { Match, Team } from "@/lib/supabase"
 
 interface CalendarArchiveProps {
@@ -31,7 +31,7 @@ function RoundDateRange({ matches }: { matches: Match[] }) {
   const timeZone = useViewerTimeZone()
   const zone = timeZone || TOURNAMENT_TIME_ZONE
   const [firstMatch, lastMatch] = getMatchDateRangeForViewer(matches, zone)
-  if (!firstMatch || !lastMatch) return null
+  if (!firstMatch || !lastMatch) return UNCONFIRMED_MATCH_DATE
 
   const isSameDate = formatMatchDateTimeForViewer(firstMatch, zone, "date") ===
     formatMatchDateTimeForViewer(lastMatch, zone, "date")
@@ -72,7 +72,7 @@ export function CalendarArchive({ matches, teams, tournamentType, onCreatePoster
       const roundMatches = matches.filter((match) => match.round === round)
       const finishedRoundMatches = roundMatches
         .filter((match) => match.is_finished)
-        .sort((a, b) => getMatchDateTime(b).getTime() - getMatchDateTime(a).getTime())
+        .sort((a, b) => compareMatchesByDate(a, b, true))
       const isComplete = roundMatches.length > 0 && roundMatches.every((match) => match.is_finished)
       const roundTitle = tournamentType === "cup"
         ? roundMatches.find((match) => match.cup_stage)?.cup_stage || `Раунд ${round}`
@@ -143,7 +143,7 @@ export function CalendarArchive({ matches, teams, tournamentType, onCreatePoster
                       <article key={match.id} className="calendar-archive-match">
                         <div className="calendar-archive-match__date">
                           <span><LocalMatchDateTime match={match} mode="date" dateStyle="medium" /></span>
-                          {match.match_time && <LocalMatchDateTime match={match} mode="time" />}
+                          <LocalMatchDateTime match={match} mode="time" />
                         </div>
 
                         <div className="calendar-archive-match__matchup">

@@ -20,7 +20,7 @@ import { LocalMatchDateTime } from "@/components/local-time"
 import { YouTubeExternalLink } from "@/components/youtube-external-link"
 import { withReturnTo } from "@/lib/detail-navigation"
 import type { LeagueStanding } from "@/lib/league-utils"
-import { createMatchCalendarEvent, formatMatchScore, getMatchBroadcastState, getMatchDateTime, getNextMatchGroup } from "@/lib/match-utils"
+import { compareMatchesByDate, createMatchCalendarEvent, formatMatchScore, getMatchBroadcastState, getMatchStartIso, getNextMatchGroup } from "@/lib/match-utils"
 import type { Match, Player, Team } from "@/lib/supabase"
 
 const FAVORITE_KEY = "ksliga_favorite_team"
@@ -71,7 +71,7 @@ export function SportsOverview({
   }
 
   const lastResult = useMemo(
-    () => [...finishedMatches].sort((a, b) => getMatchDateTime(b).getTime() - getMatchDateTime(a).getTime())[0],
+    () => [...finishedMatches].sort((a, b) => compareMatchesByDate(a, b, true))[0],
     [finishedMatches],
   )
   const topScorer = useMemo(
@@ -83,7 +83,7 @@ export function SportsOverview({
     if (!favoriteTeam) return null
     return [...upcomingMatches]
       .filter((match) => match.home_team === favoriteTeam.name || match.away_team === favoriteTeam.name)
-      .sort((a, b) => getMatchDateTime(a).getTime() - getMatchDateTime(b).getTime())[0] || null
+      .sort(compareMatchesByDate)[0] || null
   }, [favoriteTeam, upcomingMatches])
 
   const nextHomeTeam = teams.find((team) => team.name === nextMatch?.home_team)
@@ -123,7 +123,9 @@ export function SportsOverview({
   const maybeNotify = useCallback(async (match: Match | null, team: Team | null) => {
     if (!match || !team || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return
 
-    const startsIn = getMatchDateTime(match).getTime() - Date.now()
+    const kickoff = getMatchStartIso(match)
+    if (!kickoff) return
+    const startsIn = Date.parse(kickoff) - Date.now()
     if (startsIn <= 0 || startsIn > 24 * 60 * 60 * 1000) return
 
     const notifiedKey = `ksliga_notified_${match.id}`
@@ -258,9 +260,9 @@ export function SportsOverview({
                 />
               )}
               <Link href={withReturnTo(`/matches/${nextMatch.id}`, "/")}>Центр матчу <ChevronRight /></Link>
-              <button type="button" onClick={() => downloadCalendar(nextMatch)} aria-label="Додати матч у календар">
+              {nextMatch.date && <button type="button" onClick={() => downloadCalendar(nextMatch)} aria-label="Додати матч у календар">
                 <CalendarPlus /> <span>У календар</span>
-              </button>
+              </button>}
             </div>
           </article>
         ) : (

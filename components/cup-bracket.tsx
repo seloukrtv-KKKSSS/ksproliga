@@ -7,8 +7,14 @@ import { getMatchStatusInfo } from "@/lib/league-utils"
 import type { Match, Team } from "@/lib/supabase"
 import { cupSourceLabel, type CupConfig, type CupFixture } from "@/lib/cup"
 
-export function CupMatchLink({ match }: { match: Match }) {
-  return <Link href={`/matches/${match.id}`} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-xs transition-colors hover:bg-blue-50"><span className="min-w-0 truncate">{match.home_team} — {match.away_team}</span><span className="shrink-0 font-bold">{match.is_finished ? getMatchStatusInfo(match).scoreText : <LocalMatchDateTime match={match} mode="dateTime" />}</span></Link>
+export function CupMatchLink({ match, showTeams = true, leg }: { match: Match; showTeams?: boolean; leg?: number }) {
+  return (
+    <Link href={`/matches/${match.id}`} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs transition-colors hover:bg-blue-50 ${showTeams || leg ? "justify-between" : "justify-center"}`}>
+      {showTeams ? <span>{match.home_team} — {match.away_team}</span> : <span className="sr-only">{match.home_team} — {match.away_team}</span>}
+      {leg && <span className="text-slate-500">Матч {leg}</span>}
+      <span className="font-bold">{match.is_finished ? getMatchStatusInfo(match).scoreText : <LocalMatchDateTime match={match} mode="dateTime" />}</span>
+    </Link>
+  )
 }
 
 export function CupBracket({ config, fixtures, matches, teams }: { config: CupConfig; fixtures: CupFixture[]; matches: Match[]; teams: Team[] }) {
@@ -38,7 +44,7 @@ export function CupBracket({ config, fixtures, matches, teams }: { config: CupCo
             {fixture.resolved && !games.length && winner && <p className="mt-2 text-[10px] text-emerald-700">{winner} проходить без гри</p>}
             {Boolean(fixture.excluded_legs?.length) && <p className="mt-2 text-[10px] text-amber-700">Скасовано матчів: {fixture.excluded_legs!.length}</p>}
             {drawPending && <p className="mt-2 text-[10px] text-amber-800">Очікуємо результат серії пенальті</p>}
-            <div className="mt-2 space-y-1">{games.map((match) => <CupMatchLink key={match.id} match={match} />)}</div>
+            <div className="mt-2 space-y-1">{games.map((match) => <CupMatchLink key={match.id} match={match} showTeams={false} leg={fixture.legs === 2 ? match.cup_leg ?? 1 : undefined} />)}</div>
           </article>
         })}
       </div></div>)}

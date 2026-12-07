@@ -71,7 +71,6 @@ import {
   getMatchCards,
   addMatchCard,
   deleteMatchCard,
-  formatTime,
   getMatchStatusInfo,
   sortChampionships,
   getMatchVoting,
@@ -93,10 +92,14 @@ import type { AnalyticsPeriod, AnalyticsSummary } from "@/lib/database"
 import {
   formatDateTimeForViewer,
   formatDateTimeForTimeZoneInput,
+  getMatchStartIso,
+  getScheduledMatchTime,
   normalizeYouTubeUrl,
   parseDateTimeInTimeZone,
   parseStoredUtcDateTime,
   TOURNAMENT_TIME_ZONE,
+  UNCONFIRMED_MATCH_DATE,
+  UNCONFIRMED_MATCH_TIME,
 } from "@/lib/match-utils"
 import { YouTubeExternalLink } from "@/components/youtube-external-link"
 import { MatchPlayerEvents, type QuickEventType } from "@/components/admin/match-player-events"
@@ -104,7 +107,7 @@ import { DeleteMatchDialog } from "@/components/admin/delete-match-dialog"
 import type { MatchDeletionPlan } from "@/lib/database"
 import { MatchEventEditor, type EditableMatchEvent } from "@/components/admin/match-event-editor"
 import { PlayerStatisticsModule } from "@/components/admin/player-statistics-module"
-import { ScheduleTimeField } from "@/components/admin/schedule-time-field"
+import { ScheduleField } from "@/components/admin/schedule-field"
 import { normalizeRoster, normalizePlayerName, playerNameKey } from "@/lib/player-stats"
 import { telegramRequest, type TelegramAccess } from "@/lib/telegram-admin"
 
@@ -288,11 +291,12 @@ export function AdminPanel({
   }, [refreshTelegramAccess])
   const canScheduleTelegram = Boolean(telegramAccess?.channel?.enabled && telegramAccess.channel.announcements_enabled)
   const includeTelegram = Boolean(telegramAccess?.channel)
-  const telegramLeadHours = matchForm.match_time && matchForm.telegram_announce_hours ? Number(matchForm.telegram_announce_hours) : null
+  const scheduledMatchTime = getScheduledMatchTime(matchForm.match_time)
+  const telegramKickoff = matchForm.date && scheduledMatchTime
+    ? parseDateTimeInTimeZone(`${matchForm.date}T${scheduledMatchTime}`) : null
+  const telegramLeadHours = telegramKickoff && matchForm.telegram_announce_hours ? Number(matchForm.telegram_announce_hours) : null
   const telegramLeadMinutes = telegramLeadHours === null ? null : Math.round(telegramLeadHours * 60)
   const validTelegramLead = telegramLeadMinutes !== null && Number.isInteger(telegramLeadMinutes) && telegramLeadMinutes >= 1 && telegramLeadMinutes <= 2_147_483_647
-  const telegramKickoff = matchForm.date && matchForm.match_time
-    ? parseDateTimeInTimeZone(`${matchForm.date}T${formatTime(matchForm.match_time)}`) : null
   const telegramAnnouncementAt = telegramKickoff && telegramLeadMinutes !== null && validTelegramLead
     ? new Date(new Date(telegramKickoff).getTime() - telegramLeadMinutes * 60_000).toISOString() : null
   const [posterTarget, setPosterTarget] = useState<{
@@ -816,8 +820,7 @@ export function AdminPanel({
       return
     }
 
-    const matchTime = formatTime(matchForm.match_time)
-    if (matchTime && !parseDateTimeInTimeZone(`${matchForm.date}T${matchTime}`)) {
+    if (matchForm.date && scheduledMatchTime && !telegramKickoff) {
       alert("Вкажіть коректні дату й час матчу за Києвом. Цей час може не існувати через переведення годинника.")
       return
     }
@@ -842,7 +845,7 @@ export function AdminPanel({
     try {
       const matchData = {
         round: matchForm.round,
-        date: matchForm.date,
+        date: matchForm.date || null,
         home_team: matchForm.home_team,
         away_team: matchForm.away_team,
         home_score:
@@ -855,7 +858,7 @@ export function AdminPanel({
             : null,
         is_finished: matchForm.is_technical_defeat ? true : matchForm.is_finished,
         championship_id: currentChampionshipId,
-        match_time: matchTime || null,
+        match_time: scheduledMatchTime,
         youtube_url: youtubeUrl,
         ...(canScheduleTelegram ? { telegram_announce_minutes: youtubeUrl ? telegramLeadMinutes : null } : {}),
         cup_stage: currentChampionship?.tournament_type === "cup" ? (matchForm.cup_stage || undefined) : undefined,
@@ -1065,10 +1068,9 @@ export function AdminPanel({
 
     let startDate = new Date()
     if (preset.startsWith("match")) {
-      const matchTime = targetMatch.match_time?.slice(0, 5) || "12:00"
-      const matchStart = parseDateTimeInTimeZone(`${targetMatch.date}T${matchTime}`)
-      const parsedMatchStart = parseStoredUtcDateTime(matchStart)
-      if (parsedMatchStart) startDate = parsedMatchStart
+      const kickoff = getMatchStartIso(targetMatch)
+      if (!kickoff) return
+      startDate = new Date(kickoff)
     }
 
     const hours = preset.endsWith("24") ? 24 : 48
@@ -1922,20 +1924,15 @@ export function AdminPanel({
                       />
                     )}
                   </div>
-                  <div>
-                    <Label htmlFor="match-date" className="text-slate-700 font-semibold text-xs">
-                      Дата (за Києвом)
-                    </Label>
-                    <Input
-                      id="match-date"
-                      type="date"
-                      value={matchForm.date}
-                      onChange={(e) => setMatchForm({ ...matchForm, date: e.target.value })}
-                      required
-                      className="bg-slate-50 border-slate-200 text-slate-900 rounded-lg h-10 mt-1"
-                    />
-                  </div>
-                  <ScheduleTimeField
+                  <ScheduleField
+                    type="date"
+                    id="match-date"
+                    label="Дата (за Києвом)"
+                    value={matchForm.date}
+                    onChange={(value) => setMatchForm((previous) => ({ ...previous, date: value }))}
+                  />
+                  <ScheduleField
+                    type="time"
                     id="match-time"
                     label="Час матчу (за Києвом)"
                     value={matchForm.match_time}
@@ -1964,11 +1961,11 @@ export function AdminPanel({
                   {canScheduleTelegram && matchForm.youtube_url.trim() && !matchForm.is_finished && !matchForm.is_technical_defeat && (
                     <div className="mt-3 space-y-2 border-t border-red-100 pt-3">
                       <Label htmlFor="match-telegram-lead" className="text-xs font-semibold text-slate-800">За скільки годин до матчу опублікувати анонс у Telegram</Label>
-                      <Input id="match-telegram-lead" type="number" step="any" min="0.016" placeholder="Наприклад, 2 або 0,5" disabled={!matchForm.match_time}
+                      <Input id="match-telegram-lead" type="number" step="any" min="0.016" placeholder="Наприклад, 2 або 0,5" disabled={!telegramKickoff}
                         value={matchForm.telegram_announce_hours}
                         onChange={(event) => setMatchForm({ ...matchForm, telegram_announce_hours: event.target.value })} />
-                      <p className="text-xs text-slate-600">{!matchForm.match_time
-                        ? "Анонс можна запланувати після вибору часу матчу."
+                      <p className="text-xs text-slate-600">{!telegramKickoff
+                        ? "Анонс можна запланувати після вибору дати й часу матчу."
                         : telegramAnnouncementAt
                         ? `Час анонсу за Києвом: ${formatDateTimeForViewer(telegramAnnouncementAt, "uk-UA", TOURNAMENT_TIME_ZONE)}.`
                         : "Порожнє поле вимикає анонс для цього матчу."}</p>
@@ -2308,11 +2305,11 @@ export function AdminPanel({
                       <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-4">
                         <span className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          {match.date}
+                          {match.date ?? UNCONFIRMED_MATCH_DATE}
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Clock className="h-3.5 w-3.5 text-slate-400" />
-                          {formatTime(match.match_time) || "Час уточнюється"}
+                          {getScheduledMatchTime(match.match_time) ?? UNCONFIRMED_MATCH_TIME}
                         </span>
                         {(() => {
                           const statusInfo = getMatchStatusInfo(match)
@@ -2407,13 +2404,13 @@ export function AdminPanel({
                           setEditingMatch(match)
                           setMatchForm({
                             round: match.round,
-                            date: match.date,
+                            date: match.date ?? "",
                             home_team: match.home_team,
                             away_team: match.away_team,
                             home_score: match.home_score?.toString() || "",
                             away_score: match.away_score?.toString() || "",
                             is_finished: match.is_finished,
-                            match_time: formatTime(match.match_time),
+                            match_time: getScheduledMatchTime(match.match_time) ?? "",
                             youtube_url: match.youtube_url || "",
                             telegram_announce_hours: match.telegram_announce_minutes ? String(match.telegram_announce_minutes / 60) : "",
                             cup_stage: match.cup_stage || "",
@@ -2485,14 +2482,16 @@ export function AdminPanel({
                             <button
                               type="button"
                               onClick={() => applyPreset("match24", match)}
-                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent"
+                              disabled={!getMatchStartIso(match)}
+                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent disabled:opacity-50"
                             >
                               Матч +24г
                             </button>
                             <button
                               type="button"
                               onClick={() => applyPreset("match48", match)}
-                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent"
+                              disabled={!getMatchStartIso(match)}
+                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent disabled:opacity-50"
                             >
                               Матч +48г
                             </button>
@@ -3190,7 +3189,7 @@ export function AdminPanel({
                             </span>
                           </div>
                           <div className="text-[10px] text-slate-500 flex items-center justify-between">
-                            <span>{match.date} {formatTime(match.match_time)}</span>
+                            <span>{match.date ?? UNCONFIRMED_MATCH_DATE} · {getScheduledMatchTime(match.match_time) ?? UNCONFIRMED_MATCH_TIME}</span>
                             <span className="font-semibold text-slate-600">
                               {match.is_finished ? `${match.home_score}:${match.away_score}` : "Не зіграно"}
                             </span>
@@ -3210,7 +3209,7 @@ export function AdminPanel({
                             {selectedMatchForVoting.home_team} vs {selectedMatchForVoting.away_team}
                           </h4>
                           <p className="text-xs text-slate-500 mt-1">
-                            {selectedMatchForVoting.date} {selectedMatchForVoting.match_time && `· ${formatTime(selectedMatchForVoting.match_time)}`}
+                            {selectedMatchForVoting.date ?? UNCONFIRMED_MATCH_DATE} · {getScheduledMatchTime(selectedMatchForVoting.match_time) ?? UNCONFIRMED_MATCH_TIME}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -3286,14 +3285,16 @@ export function AdminPanel({
                             <button
                               type="button"
                               onClick={() => applyPreset("match24", selectedMatchForVoting)}
-                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent"
+                              disabled={!getMatchStartIso(selectedMatchForVoting)}
+                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent disabled:opacity-50"
                             >
                               Матч +24г
                             </button>
                             <button
                               type="button"
                               onClick={() => applyPreset("match48", selectedMatchForVoting)}
-                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent"
+                              disabled={!getMatchStartIso(selectedMatchForVoting)}
+                              className="text-[10px] font-medium text-slate-700 hover:bg-white hover:shadow-xs px-2 py-1 rounded transition-all bg-transparent disabled:opacity-50"
                             >
                               Матч +48г
                             </button>

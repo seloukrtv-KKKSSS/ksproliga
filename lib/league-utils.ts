@@ -1,5 +1,5 @@
 import type { Championship, Match, Team } from "./supabase"
-import { getMatchDateTime } from "./match-utils"
+import { getMatchStartIso } from "./match-utils"
 
 export function formatTime(timeStr?: string | null): string {
   if (!timeStr) return ""
@@ -63,9 +63,9 @@ export function getMatchStatusInfo(match: Match): MatchStatusInfo {
     }
   }
 
-  const matchDateTime = match.date ? getMatchDateTime(match) : null
+  const kickoff = getMatchStartIso(match)
 
-  if (matchDateTime && !Number.isNaN(matchDateTime.getTime()) && Date.now() >= matchDateTime.getTime()) {
+  if (kickoff && Date.now() >= Date.parse(kickoff)) {
     return {
       status: "ongoing",
       badgeText: "🔴 Матч триває",

@@ -6,7 +6,7 @@ import { ArrowLeft, Award, Goal, ShieldAlert, UserRound } from "lucide-react"
 import { getMatches, getPlayerById, getPlayerCards, getPlayerGoals, getTeams } from "@/lib/database"
 import { LocalMatchDateTime, ViewerTimeZoneNote } from "@/components/local-time"
 import { getSafeReturnTo, withReturnTo, type ReturnToParam } from "@/lib/detail-navigation"
-import { getMatchDateTime } from "@/lib/match-utils"
+import { compareMatchesByDate } from "@/lib/match-utils"
 
 type PlayerPageProps = {
   params: Promise<{ id: string }>
@@ -53,7 +53,7 @@ export default async function PlayerPage({ params, searchParams }: PlayerPagePro
       color: card.card_type === "yellow" ? "text-amber-700" : "text-red-700",
     })),
   ].filter((event) => matchById.has(event.matchId)).sort((a, b) =>
-    getMatchDateTime(matchById.get(b.matchId)!).getTime() - getMatchDateTime(matchById.get(a.matchId)!).getTime()
+    compareMatchesByDate(matchById.get(a.matchId)!, matchById.get(b.matchId)!, true)
     || (b.minute ?? 0) - (a.minute ?? 0),
   )
   const backHref = getSafeReturnTo(returnTo, "/?section=scorers")

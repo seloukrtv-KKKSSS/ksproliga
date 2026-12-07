@@ -1,5 +1,6 @@
 import type { Match } from "../supabase"
 import { getPosterLogoSource } from "./assets"
+import { getScheduledMatchTime, UNCONFIRMED_MATCH_DATE, UNCONFIRMED_MATCH_TIME } from "../schedule.mjs"
 import {
   getPosterDateLabel,
   getPosterTeamLogo,
@@ -293,7 +294,10 @@ function matchPoster(ctx: CanvasRenderingContext2D, match: Match, data: PosterDa
   }
   box(ctx, 60, dateTop, 960, showTime ? 105 : 75, 18, p.card, p.line)
   text(ctx, getPosterDateLabel([match]).toUpperCase(), 540, dateTop + 44, 34, p.text, options, 880, "center")
-  if (showTime) text(ctx, `${getPosterMatchTime(match)} · ЗА КИЄВОМ`, 540, dateTop + 80, 24, p.accentText, options, 860, "center")
+  if (showTime) {
+    const time = getScheduledMatchTime(match.match_time)
+    text(ctx, time ? `${time} · ЗА КИЄВОМ` : UNCONFIRMED_MATCH_TIME, 540, dateTop + 80, 24, p.accentText, options, 860, "center")
+  }
   if (options.showVenue && options.venue) text(ctx, options.venue, 540, bottom + 30, 24, p.muted, options, 940, "center")
 }
 
@@ -305,7 +309,7 @@ function roundPoster(ctx: CanvasRenderingContext2D, matches: Match[], data: Post
   let nextY = startY
   const multipleDates = new Set(matches.map((match) => match.date)).size > 1
   const multipleStages = new Set(data.matches.map((match) => match.cup_stage).filter(Boolean)).size > 1
-  const showTimezone = options.showTime && (!options.showScores || matches.some((match) => !match.is_finished))
+  const showTimezone = options.showTime && matches.some((match) => (!options.showScores || !match.is_finished) && getScheduledMatchTime(match.match_time))
   if (showTimezone) text(ctx, "ЧАС ЗА КИЄВОМ", 62, startY - 27, 16, p.muted, options, 300, "left", 700)
   text(ctx, getPosterDateLabel(matches).toUpperCase(), 1020, startY - 27, 21, p.muted, options, showTimezone ? 650 : 960, "right", 700)
   matches.forEach((match, index) => {
@@ -477,9 +481,10 @@ function cupPoster(ctx: CanvasRenderingContext2D, data: PosterData, options: Pos
       if (options.showScores && entry.winner === side.name) { ctx.fillStyle = p.accent; ctx.fillRect(x, top + 5, 4, rowHeight - 10) }
     }
     const next = entry.games.find((match) => !match.is_finished)
-    const date = next?.date || entry.fixture.scheduled_date
-    const time = next?.match_time || entry.fixture.scheduled_time
-    const dateText = options.showTime && date ? `${date.slice(8, 10)}.${date.slice(5, 7)}${time ? ` · ${time.slice(0, 5)}` : ""}` : ""
+    const date = next ? next.date : entry.fixture.scheduled_date
+    const time = getPosterMatchTime({ match_time: next ? next.match_time : entry.fixture.scheduled_time })
+    const dateLabel = date ? `${date.slice(8, 10)}.${date.slice(5, 7)}` : UNCONFIRMED_MATCH_DATE
+    const dateText = options.showTime ? `${dateLabel} · ${time}` : ""
     const cancelled = entry.fixture.excluded_legs?.length || 0
     const detail = options.showScores && entry.detail ? entry.detail : cancelled ? cancelled === entry.fixture.legs ? "Пару скасовано" : `Матчів: ${entry.fixture.legs - cancelled} · скасовано ${cancelled}` : [entry.fixture.legs === 2 ? "2 матчі" : "", dateText].filter(Boolean).join(" · ")
     if (detail) text(ctx, detail, x + columnWidth / 2, y + cardHeight / 2 - 3, 14, p.muted, options, columnWidth - 8, "center", 600)

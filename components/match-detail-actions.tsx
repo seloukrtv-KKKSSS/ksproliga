@@ -56,7 +56,7 @@ export function MatchDetailActions({ match, teams, championship }: MatchDetailAc
         {copied ? <Check aria-hidden="true" /> : <Share2 aria-hidden="true" />}
         {copied ? "Посилання скопійовано" : "Поділитися"}
       </button>
-      {!match.is_finished && (
+      {!match.is_finished && match.date && (
         <button type="button" className="ios-btn-primary" onClick={addToCalendar}>
           <CalendarPlus aria-hidden="true" />
           Додати в календар

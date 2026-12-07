@@ -58,7 +58,7 @@ export interface Team {
 export interface Match {
   id: number
   round: number
-  date: string
+  date: string | null
   home_team: string
   away_team: string
   home_score: number | null

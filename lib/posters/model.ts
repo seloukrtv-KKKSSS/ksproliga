@@ -1,6 +1,7 @@
 import type { Championship, Match, Team, MatchGoal, Player } from "../supabase"
 import type { LeagueStanding } from "../league-utils"
 import type { CupConfig, CupFixture, CupSource } from "../cup"
+import { getScheduledMatchTime, UNCONFIRMED_MATCH_DATE, UNCONFIRMED_MATCH_TIME } from "../schedule.mjs"
 
 export type PosterMode = "match" | "round" | "standings" | "scorers" | "cup"
 export type PosterFormat = "post" | "story" | "square" | "landscape"
@@ -169,7 +170,7 @@ export function getPosterRoundLayout(data: PosterData, options: LayoutOptions) {
 
 export function getPosterPages(data: PosterData, options: LayoutOptions): Match[][] {
   const sorted = [...data.matches].sort((a, b) =>
-    a.date.localeCompare(b.date) || (a.match_time || "99:99").localeCompare(b.match_time || "99:99") || a.id - b.id,
+    (a.date ?? "9999").localeCompare(b.date ?? "9999") || (getScheduledMatchTime(a.match_time) ?? "99:99").localeCompare(getScheduledMatchTime(b.match_time) ?? "99:99") || a.id - b.id,
   )
   if (data.mode === "match") return [sorted.slice(0, 1)]
   const layout = getPosterRoundLayout(data, options)
@@ -202,21 +203,20 @@ export function getPosterScorers(goals: MatchGoal[], matchId: number, team: stri
 }
 
 export function getPosterDateLabel(matches: Pick<Match, "date">[]): string {
-  const dates = [...new Set(matches.map((match) => match.date).filter(Boolean))].sort()
+  const dates = [...new Set(matches.flatMap(({ date }) => date ? [date] : []))].sort()
   const format = (date: string) => {
     // A scheduled match date is a calendar date in Kyiv, not the viewer's timezone.
     const instant = new Date(`${date}T12:00:00Z`)
-    return Number.isNaN(instant.getTime()) ? "Дату уточнюємо" : new Intl.DateTimeFormat("uk-UA", {
+    return Number.isNaN(instant.getTime()) ? UNCONFIRMED_MATCH_DATE : new Intl.DateTimeFormat("uk-UA", {
       day: "numeric", month: "long", timeZone: "UTC",
     }).format(instant)
   }
-  if (!dates.length) return "Дату уточнюємо"
+  if (!dates.length) return UNCONFIRMED_MATCH_DATE
   return dates.length === 1 ? format(dates[0]) : `${format(dates[0])} — ${format(dates[dates.length - 1])}`
 }
 
 export function getPosterMatchTime(match: Pick<Match, "match_time">): string {
-  const time = match.match_time?.slice(0, 5)
-  return time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : "Час уточнюємо"
+  return getScheduledMatchTime(match.match_time) ?? UNCONFIRMED_MATCH_TIME
 }
 
 export function getPosterMatchScore(match: Match): string | null {
@@ -260,7 +260,7 @@ export function getCupPosterFixtures(data: PosterData): CupPosterFixture[] {
   // Older cups have ordinary matches with a stage label. Preserve their games
   // and identify return legs without changing any stored match or tournament.
   const groups = new Map<string, Match[]>()
-  for (const match of [...data.matches].sort((a, b) => a.round - b.round || a.date.localeCompare(b.date) || a.id - b.id)) {
+  for (const match of [...data.matches].sort((a, b) => a.round - b.round || (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.id - b.id)) {
     if (/груп/iu.test(match.cup_stage || "")) continue
     const label = match.cup_stage?.trim() || `Раунд ${match.round}`
     const key = JSON.stringify([label, [cupTeamKey(match.home_team), cupTeamKey(match.away_team)].sort()])
@@ -291,7 +291,7 @@ export function getCupPosterEntries(data: PosterData): CupPosterEntry[] {
   }
   for (const raw of getCupPosterFixtures(data)) {
     const fixture = { ...raw }
-    const games = data.matches.filter((match) => raw.matchIds ? raw.matchIds.includes(match.id) : match.cup_fixture_id === fixture.id).sort((a, b) => (a.cup_leg || 1) - (b.cup_leg || 1) || a.round - b.round || a.date.localeCompare(b.date) || a.id - b.id)
+    const games = data.matches.filter((match) => raw.matchIds ? raw.matchIds.includes(match.id) : match.cup_fixture_id === fixture.id).sort((a, b) => (a.cup_leg || 1) - (b.cup_leg || 1) || a.round - b.round || (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.id - b.id)
     const home: CupPosterSide = games.length ? { name: games[0].home_team, teamId: data.teams.find((team) => cupTeamKey(team.name) === cupTeamKey(games[0].home_team))?.id } : participant(fixture.home_source)
     const away: CupPosterSide = games.length ? { name: games[0].away_team, teamId: data.teams.find((team) => cupTeamKey(team.name) === cupTeamKey(games[0].away_team))?.id } : participant(fixture.away_source)
     let homeTotal = 0, awayTotal = 0, played = 0

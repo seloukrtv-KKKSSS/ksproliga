@@ -129,6 +129,7 @@ try {
     { id: 2, team_name: match.away_team, player_name: "<Бойко>", minute: 44, goal_type: "own_goal" },
   ], "KS LIGA", defaults.result_template, "Примітка", null)
   assert.match(text, /Коваль; <Бойко> \(авт\.\) 44′/)
+  assert.equal(formatPost("result", { ...match, date: null, match_time: "00:00:00" }, [], "KS LIGA", "{kickoff}", "", null), "Дата уточнюється · Час уточнюється")
   assert.match(text, /\n\nПримітка$/)
   assert.match(toTelegramHtml(text), /<b>Карпати &amp; Ко 2:0 Сокіл<\/b>/)
   assert.ok(toTelegramHtml(text).includes("&lt;Бойко&gt;"))
