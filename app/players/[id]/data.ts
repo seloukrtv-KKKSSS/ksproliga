@@ -7,8 +7,8 @@ export async function loadDetail(id: number, read = getPlayerById) {
   const [goals, cards, allMatches, teams] = await Promise.all([
     getPlayerGoals(player.name, player.team, player.championship_id, true),
     getPlayerCards(player.name, player.team, player.championship_id, true),
-    getMatches(player.championship_id),
-    getTeams(player.championship_id),
+    getMatches(player.championship_id, false, true),
+    getTeams(player.championship_id, true),
   ])
   const found = teams.find((item) => item.name === player.team)
   const team = found && { id: found.id, name: found.name }

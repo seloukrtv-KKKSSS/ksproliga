@@ -55,7 +55,7 @@ const hooks = registerHooks({
     if (context.parentURL?.startsWith(libRoot) && specifier === "./supabase") {
       return { shortCircuit: true, url: "data:text/javascript,export const isSupabaseConfigured = true; export const supabase = globalThis.teamTestClient;" }
     }
-    if (context.parentURL?.startsWith(libRoot) && specifier.startsWith("./") && !specifier.endsWith(".ts")) {
+    if (context.parentURL?.startsWith(libRoot) && specifier.startsWith("./") && !specifier.endsWith(".ts") && !specifier.endsWith(".mjs")) {
       return next(`${specifier}.ts`, context)
     }
     return next(specifier, context)

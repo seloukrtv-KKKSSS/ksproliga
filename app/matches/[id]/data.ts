@@ -12,12 +12,12 @@ export async function loadDetail(id: number, read = getMatchById) {
   const match = await read(id)
   if (!match) return null
   const [teams, goals, cards, voting, candidates, championships] = await Promise.all([
-    getTeams(match.championship_id),
-    getMatchGoals(match.id),
-    getMatchCards(match.id),
-    getMatchVoting(match.id),
-    getVotingCandidates(match.id),
-    getChampionships(),
+    getTeams(match.championship_id, true),
+    getMatchGoals(match.id, true),
+    getMatchCards(match.id, true),
+    getMatchVoting(match.id, true),
+    getVotingCandidates(match.id, true),
+    getChampionships(true),
   ])
   const championship = championships.find((item) => item.id === match.championship_id)
   const votingWinner = voting ? [...candidates].sort((a, b) => b.votes - a.votes)[0] : undefined

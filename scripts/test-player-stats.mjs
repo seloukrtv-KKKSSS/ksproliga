@@ -124,6 +124,24 @@ try {
   assert.ok(calls > 10)
   failure = { message: "Not authorized", code: "42501" }
   await assert.rejects(db.getPlayers(104), (error) => error === failure, "configured query failures must not display demo records")
+  // A failed refresh must not replace a real cached page with demo rows.
+  globalThis.playerStatsTransport = {
+    from() {
+      const query = {
+        select() { return query }, order() { return query }, eq() { return query },
+        or() { return query }, range() { return query }, maybeSingle() { return query },
+        error: failure, data: null,
+      }
+      return query
+    },
+  }
+  for (const read of [
+    () => db.getTeams(104, true), () => db.getChampionships(true),
+    () => db.getMatches(104, false, true), () => db.getMatchesForTeam("Test Club", 104, true),
+    () => db.getMatchVoting(1, true), () => db.getVotingCandidates(1, true),
+    () => db.getMatchGoals(1, true), () => db.getMatchCards(1, true),
+  ]) await assert.rejects(read, (error) => error === failure)
+
   const eventFilters = []
   const namePatterns = []
   globalThis.playerStatsTransport = {

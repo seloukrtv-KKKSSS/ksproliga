@@ -181,7 +181,7 @@ function applyMockEvent(event: MatchGoal | MatchCard, match: Match | undefined, 
 }
 
 // Championships
-export async function getChampionships(): Promise<Championship[]> {
+export async function getChampionships(strict = false): Promise<Championship[]> {
   if (shouldUseMockData()) {
     return Promise.resolve(sortChampionships(mockChampionships))
   }
@@ -195,6 +195,7 @@ export async function getChampionships(): Promise<Championship[]> {
     if (error) throw error
     return sortChampionships(data || [])
   } catch (error) {
+    if (strict) throw error
     console.warn("Database error, using mock data:", error)
     return sortChampionships(mockChampionships)
   }
@@ -566,7 +567,7 @@ export async function addTeam(team: Omit<Team, "id" | "created_at">): Promise<Te
   return data
 }
 
-export async function getTeams(championshipId?: number): Promise<Team[]> {
+export async function getTeams(championshipId?: number, strict = false): Promise<Team[]> {
   if (shouldUseMockData()) {
     return Promise.resolve(championshipId ? mockTeams.filter((t) => t.championship_id === championshipId) : mockTeams)
   }
@@ -583,6 +584,7 @@ export async function getTeams(championshipId?: number): Promise<Team[]> {
     if (error) throw error
     return data || []
   } catch (error) {
+    if (strict) throw error
     console.warn("Database error, using mock data:", error)
     return championshipId ? mockTeams.filter((t) => t.championship_id === championshipId) : mockTeams
   }
@@ -723,7 +725,7 @@ export async function deleteTeam(id: number): Promise<void> {
 }
 
 // Matches
-export async function getMatches(championshipId?: number, includeTelegram = false): Promise<Match[]> {
+export async function getMatches(championshipId?: number, includeTelegram = false, strict = false): Promise<Match[]> {
   if (shouldUseMockData()) {
     return Promise.resolve(
       championshipId ? mockMatches.filter((m) => m.championship_id === championshipId) : mockMatches,
@@ -750,6 +752,7 @@ export async function getMatches(championshipId?: number, includeTelegram = fals
       if (!data || data.length < 500) return matches
     }
   } catch (error) {
+    if (strict) throw error
     console.warn("Database error, using mock data:", error)
     return championshipId ? mockMatches.filter((m) => m.championship_id === championshipId) : mockMatches
   }
@@ -770,7 +773,7 @@ export async function getMatchById(id: number): Promise<Match | null> {
   return data || null
 }
 
-export async function getMatchesForTeam(teamName: string, championshipId: number): Promise<Match[]> {
+export async function getMatchesForTeam(teamName: string, championshipId: number, strict = false): Promise<Match[]> {
   if (shouldUseMockData()) {
     return Promise.resolve(
       mockMatches.filter(
@@ -794,6 +797,7 @@ export async function getMatchesForTeam(teamName: string, championshipId: number
     if (error) throw error
     return data || []
   } catch (error) {
+    if (strict) throw error
     console.warn("Database error getting team matches:", error)
     return mockMatches.filter(
       (match) =>
@@ -1281,7 +1285,7 @@ export async function getCupMatches(championshipId: number, stage: string): Prom
 }
 
 // Lion of the Match functions
-export async function getMatchVoting(matchId: number): Promise<MatchVoting | null> {
+export async function getMatchVoting(matchId: number, strict = false): Promise<MatchVoting | null> {
   if (shouldUseMockData()) {
     return Promise.resolve(mockMatchVotings.find((v) => v.match_id === matchId) || null)
   }
@@ -1296,12 +1300,13 @@ export async function getMatchVoting(matchId: number): Promise<MatchVoting | nul
     if (error) throw error
     return data
   } catch (error) {
+    if (strict) throw error
     console.warn("Database error getting match voting:", error)
     return mockMatchVotings.find((v) => v.match_id === matchId) || null
   }
 }
 
-export async function getVotingCandidates(matchId: number): Promise<VotingCandidate[]> {
+export async function getVotingCandidates(matchId: number, strict = false): Promise<VotingCandidate[]> {
   if (shouldUseMockData()) {
     return Promise.resolve(mockVotingCandidates.filter((c) => c.match_id === matchId))
   }
@@ -1316,6 +1321,7 @@ export async function getVotingCandidates(matchId: number): Promise<VotingCandid
     if (error) throw error
     return data || []
   } catch (error) {
+    if (strict) throw error
     console.warn("Database error getting voting candidates:", error)
     return mockVotingCandidates.filter((c) => c.match_id === matchId)
   }
@@ -1813,6 +1819,3 @@ export async function saveGameScore(playerName: string, gameType: "dino" | "snak
     return null
   }
 }
-
-
-

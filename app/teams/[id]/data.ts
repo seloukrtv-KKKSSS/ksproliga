@@ -8,10 +8,10 @@ export async function loadDetail(id: number, read = getTeamById) {
   const team = await read(id)
   if (!team) return null
   const [matches, teams, players, championships] = await Promise.all([
-    getMatchesForTeam(team.name, team.championship_id),
-    getTeams(team.championship_id),
+    getMatchesForTeam(team.name, team.championship_id, true),
+    getTeams(team.championship_id, true),
     getPlayers(team.championship_id),
-    getChampionships(),
+    getChampionships(true),
   ])
   const standing = buildLeagueTable(matches, teams).find((row) => row.name === team.name)
   const championship = championships.find((item) => item.id === team.championship_id)
