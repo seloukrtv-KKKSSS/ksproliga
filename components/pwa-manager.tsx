@@ -13,6 +13,7 @@ export function PwaManager() {
     try {
       for (const key of Object.keys(localStorage)) {
         if (key.startsWith("ks_arcade_") || [
+          "ks_dino_highscore", "ks_snake_highscore", "ks_game_muted",
           "ks_player_name", "ks_games_muted", "ks_fm_unlocked", "fm_audio_muted",
           "ksliga_fm_current_user", "ksliga_fm_current_club",
         ].includes(key)) localStorage.removeItem(key)
