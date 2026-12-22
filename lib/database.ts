@@ -593,19 +593,14 @@ export async function getTeamById(id: number): Promise<Team | null> {
     return Promise.resolve(mockTeams.find((team) => team.id === id) || null)
   }
 
-  try {
-    const { data, error } = await supabase
-      .from("teams")
-      .select("id,name,logo,city,roster,championship_id,created_at")
-      .eq("id", id)
-      .maybeSingle()
+  const { data, error } = await supabase
+    .from("teams")
+    .select("id,name,logo,city,roster,championship_id,created_at")
+    .eq("id", id)
+    .maybeSingle()
 
-    if (error) throw error
-    return data || null
-  } catch (error) {
-    console.warn("Database error getting team by id:", error)
-    return mockTeams.find((team) => team.id === id) || null
-  }
+  if (error) throw error
+  return data || null
 }
 
 export async function updateTeam(id: number, updates: Partial<Team>, oldNameOverride?: string): Promise<Team> {
@@ -765,19 +760,14 @@ export async function getMatchById(id: number): Promise<Match | null> {
     return Promise.resolve(mockMatches.find((m) => m.id === id) || null)
   }
 
-  try {
-    const { data, error } = await supabase
-      .from("matches")
-      .select("id,round,date,home_team,away_team,home_score,away_score,is_finished,championship_id,match_time,cup_stage,cup_fixture_id,cup_leg,is_technical_defeat,technical_winner,penalty_home,penalty_away,penalty_winner,youtube_url,created_at")
-      .eq("id", id)
-      .maybeSingle()
+  const { data, error } = await supabase
+    .from("matches")
+    .select("id,round,date,home_team,away_team,home_score,away_score,is_finished,championship_id,match_time,cup_stage,cup_fixture_id,cup_leg,is_technical_defeat,technical_winner,penalty_home,penalty_away,penalty_winner,youtube_url,created_at")
+    .eq("id", id)
+    .maybeSingle()
 
-    if (error) throw error
-    return data || null
-  } catch (error) {
-    console.warn("Database error getting match by id:", error)
-    return mockMatches.find((m) => m.id === id) || null
-  }
+  if (error) throw error
+  return data || null
 }
 
 export async function getMatchesForTeam(teamName: string, championshipId: number): Promise<Match[]> {
@@ -1150,25 +1140,39 @@ export async function getPlayerById(id: number): Promise<Player | null> {
   return data ? normalizePlayerStats(data) : null
 }
 
-export async function getPlayerGoals(playerName: string, teamName?: string, championshipId?: number): Promise<MatchGoal[]> {
-  return getPlayerEvents<MatchGoal>("match_goals", "goal_type", playerName, teamName, championshipId)
+export async function getPlayerGoals(playerName: string, teamName?: string, championshipId?: number, forProfile = false): Promise<MatchGoal[]> {
+  return getPlayerEvents<MatchGoal>("match_goals", "goal_type", playerName, teamName, championshipId, forProfile)
 }
 
-export async function getPlayerCards(playerName: string, teamName?: string, championshipId?: number): Promise<MatchCard[]> {
-  return getPlayerEvents<MatchCard>("match_cards", "card_type", playerName, teamName, championshipId)
+export async function getPlayerCards(playerName: string, teamName?: string, championshipId?: number, forProfile = false): Promise<MatchCard[]> {
+  return getPlayerEvents<MatchCard>("match_cards", "card_type", playerName, teamName, championshipId, forProfile)
 }
 
-async function getPlayerEvents<T extends MatchGoal | MatchCard>(table: "match_goals" | "match_cards", typeColumn: "goal_type" | "card_type", playerName: string, teamName?: string, championshipId?: number): Promise<T[]> {
+// Use only literal letters in the PostgREST filter. Keep the final normalized
+// comparison below for duplicate names, whitespace and championship isolation.
+// Skip decomposable letters so NFC and NFD spellings can both pass the filter.
+function eventNamePattern(name: string) {
+  const tokens = playerNameKey(name).match(/[а-ик-щьюяґєіa-z0-9]+/gu) ?? []
+  const longest = tokens.sort((a, b) => b.length - a.length)[0]
+  if (!longest || longest.length < 2) return null
+  return Array.from(longest.slice(0, 24), (letter) =>
+    `[${letter}${letter.toLocaleUpperCase("uk")}]`
+  ).join("")
+}
+
+async function getPlayerEvents<T extends MatchGoal | MatchCard>(table: "match_goals" | "match_cards", typeColumn: "goal_type" | "card_type", playerName: string, teamName?: string, championshipId?: number, forProfile = false): Promise<T[]> {
   const matchesPlayer = (event: MatchGoal | MatchCard) => playerNameKey(event.player_name) === playerNameKey(playerName)
     && (teamName === undefined || playerNameKey(event.team_name) === playerNameKey(teamName))
   if (shouldUseMockData()) {
     return (table === "match_goals" ? mockMatchGoals : mockMatchCards).filter((event) => matchesPlayer(event) && (championshipId === undefined || mockMatches.some((match) => match.id === event.match_id && match.championship_id === championshipId))) as T[]
   }
+  const pattern = forProfile ? eventNamePattern(playerName) : null
   const events = await fetchAllRows<T>((start, end) => {
     let query = supabase.from(table)
       .select(`id,match_id,player_name,team_name,minute,${typeColumn},created_at${championshipId !== undefined ? ",matches!inner(championship_id)" : ""}`)
       .order("created_at", { ascending: false }).order("id")
     if (championshipId !== undefined) query = query.eq("matches.championship_id", championshipId)
+    if (pattern) query = query.filter("player_name", "match", pattern)
     // Compare normalized identities within this tournament so legacy case and
     // whitespace differences in player or team names do not lose history.
     return query.range(start, end) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>

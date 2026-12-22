@@ -11,7 +11,7 @@ const hooks = registerHooks({
         url: "data:text/javascript,export let isSupabaseConfigured = false; globalThis.configurePlayerStatsTest = value => { isSupabaseConfigured = value }; export const supabase = { from(...args) { return globalThis.playerStatsTransport.from(...args) } };",
       }
     }
-    if (context.parentURL?.startsWith(libRoot) && specifier.startsWith("./") && !specifier.endsWith(".ts")) return next(`${specifier}.ts`, context)
+    if (context.parentURL?.startsWith(libRoot) && specifier.startsWith("./") && !specifier.endsWith(".ts") && !specifier.endsWith(".mjs")) return next(`${specifier}.ts`, context)
     return next(specifier, context)
   },
 })
@@ -125,11 +125,18 @@ try {
   failure = { message: "Not authorized", code: "42501" }
   await assert.rejects(db.getPlayers(104), (error) => error === failure, "configured query failures must not display demo records")
   const eventFilters = []
+  const namePatterns = []
   globalThis.playerStatsTransport = {
     from(table) {
       assert.equal(table, "match_goals")
       const query = {
         select() { return query }, order() { return query },
+        filter(column, operator, pattern) {
+          assert.equal(column, "player_name")
+          assert.equal(operator, "match")
+          namePatterns.push(pattern)
+          return query
+        },
         eq(column, value) { eventFilters.push([column, value]); return query },
         async range(start) {
           return { data: start ? [] : [
@@ -141,11 +148,17 @@ try {
       return query
     },
   }
-  const normalizedHistory = await db.getPlayerGoals("Іван Петренко", "Test Club", 101)
+  const normalizedHistory = await db.getPlayerGoals("Іван Петренко", "Test Club", 101, true)
+  assert.equal(new Set(namePatterns).size, 1)
+  assert.match(" ІВАН  ПЕТРЕНКО ", new RegExp(namePatterns[0]))
+  assert.doesNotMatch("Іван Коваль", new RegExp(namePatterns[0]))
   assert.equal(normalizedHistory.length, 1)
   assert.equal(normalizedHistory[0].id, 1)
   assert.ok(eventFilters.some(([column, value]) => column === "matches.championship_id" && value === 101))
   assert.ok(eventFilters.every(([column]) => column !== "team_name"), "database exact-name filters must not drop canonical team aliases")
+  namePatterns.length = 0
+  await db.getPlayerGoals("Іван Петренко", "Test Club", 101)
+  assert.equal(namePatterns.length, 0, "administrative integrity checks use the complete history")
   console.log("Player statistics tests passed (roster import, event totals, corrections, tournament isolation and paginated reads)")
 } finally {
   hooks.deregister()
