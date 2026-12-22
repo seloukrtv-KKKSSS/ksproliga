@@ -1181,7 +1181,7 @@ export default function KSLigaSite() {
 
                                 <div className="flex flex-col min-w-0 flex-1 justify-center overflow-hidden">
                                   {teamRecord ? (
-                                    <Link
+                                    <Link prefetch={false}
                                       href={withReturnTo(`/teams/${teamRecord.id}`, "/?section=table")}
                                       className="font-bold text-slate-900 text-xs sm:text-sm md:text-base truncate leading-tight hover:text-blue-600"
                                       title={`Профіль ${team.name}`}
@@ -1366,7 +1366,7 @@ export default function KSLigaSite() {
                                           ariaLabel={`Відкрити трансляцію матчу ${match.home_team} — ${match.away_team} на YouTube`}
                                           className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-extrabold text-red-600 ring-1 ring-red-100 transition-colors hover:bg-red-100 hover:text-red-700 [&_svg]:h-3 [&_svg]:w-3"
                                         />
-                                        <Link
+                                        <Link prefetch={false}
                                           href={withReturnTo(`/matches/${match.id}`, "/?section=calendar")}
                                           className="text-[9px] font-extrabold text-blue-600 hover:text-blue-800"
                                         >
@@ -1556,7 +1556,7 @@ export default function KSLigaSite() {
                                           onClick={(event) => event.stopPropagation()}
                                           className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-1 text-[10px] font-extrabold text-red-600 ring-1 ring-red-100 transition-colors hover:bg-red-100 hover:text-red-700 [&_svg]:h-3 [&_svg]:w-3"
                                         />
-                                        <Link href={withReturnTo(`/matches/${match.id}`, "/?section=results")} className="text-[10px] font-extrabold text-blue-600 hover:text-blue-800">
+                                        <Link prefetch={false} href={withReturnTo(`/matches/${match.id}`, "/?section=results")} className="text-[10px] font-extrabold text-blue-600 hover:text-blue-800">
                                           Протокол
                                         </Link>
                                         <button

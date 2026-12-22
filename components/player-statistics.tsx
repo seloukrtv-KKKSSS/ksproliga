@@ -77,7 +77,7 @@ export function PlayerStatistics({ players, teams }: { players: Player[]; teams:
               {visiblePlayers.map((player) => (
                 <tr key={player.id} className="hover:bg-white/20">
                   <th scope="row" className="min-w-0 px-3 py-3 font-normal sm:px-4">
-                    <Link href={withReturnTo(`/players/${player.id}`, "/?section=scorers")} className="block break-words font-bold text-slate-900 hover:text-blue-600">{player.name}</Link>
+                    <Link prefetch={false} href={withReturnTo(`/players/${player.id}`, "/?section=scorers")} className="block break-words font-bold text-slate-900 hover:text-blue-600">{player.name}</Link>
                     <div className="mt-1 text-xs text-slate-500">
                       <TeamDisplay teamName={player.team} teamLogo={teams.find((team) => team.name === player.team)?.logo} size="sm" showName className="min-w-0 [&>span]:min-w-0 [&>span]:break-words [&>span]:text-xs" />
                     </div>
