@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase"
-import type { Championship, Team, Match, Player, MatchGoal, MatchCard, MatchVoting, VotingCandidate, Organizer, Product, OrganizerLog, GameScore } from "./supabase"
+import type { Championship, Team, Match, Player, MatchGoal, MatchCard, MatchVoting, VotingCandidate, Organizer, Product, OrganizerLog } from "./supabase"
 import {
   createEmptyAnalyticsSummary,
   getAnalyticsCutoff,
@@ -1550,7 +1550,7 @@ export async function getChampionshipCandidates(championshipId: number): Promise
   }
 }
 
-export async function getChampionshipVotingData(championshipId: number): Promise<{
+export async function getChampionshipVotingData(championshipId: number, withCandidates = true): Promise<{
   votings: MatchVoting[]
   candidates: VotingCandidate[]
 }> {
@@ -1558,31 +1558,23 @@ export async function getChampionshipVotingData(championshipId: number): Promise
     const matchIds = mockMatches.filter((match) => match.championship_id === championshipId).map((match) => match.id)
     return {
       votings: mockMatchVotings.filter((voting) => matchIds.includes(voting.match_id)),
-      candidates: mockVotingCandidates.filter((candidate) => matchIds.includes(candidate.match_id)),
+      candidates: withCandidates ? mockVotingCandidates.filter((candidate) => matchIds.includes(candidate.match_id)) : [],
     }
   }
 
   try {
-    const { data: matches, error: matchesError } = await supabase
-      .from("matches")
-      .select("id")
-      .eq("championship_id", championshipId)
-
-    if (matchesError) throw matchesError
-
-    const matchIds = matches?.map((match) => match.id) ?? []
-    if (matchIds.length === 0) return { votings: [], candidates: [] }
-
     const [votingsResult, candidatesResult] = await Promise.all([
       supabase
         .from("match_votings")
-        .select("match_id,is_active,start_time,end_time,created_at")
-        .in("match_id", matchIds),
-      supabase
-        .from("voting_candidates")
-        .select("id,match_id,player_name,team_name,votes,is_hidden,created_at")
-        .in("match_id", matchIds)
-        .order("votes", { ascending: false }),
+        .select("match_id,is_active,start_time,end_time,created_at,matches!inner()")
+        .eq("matches.championship_id", championshipId),
+      withCandidates
+        ? supabase
+            .from("voting_candidates")
+            .select("id,match_id,player_name,team_name,votes,is_hidden,created_at,matches!inner()")
+            .eq("matches.championship_id", championshipId)
+            .order("votes", { ascending: false })
+        : { data: [], error: null },
     ])
 
     if (votingsResult.error) throw votingsResult.error
@@ -1753,69 +1745,5 @@ export async function clearOrganizerLogs(): Promise<void> {
   } catch (error) {
     console.error("Error clearing organizer logs:", error)
     throw error
-  }
-}
-
-// KS Games Leaderboard - Only highest score per player
-export async function getGameLeaderboard(gameType: "dino" | "snake", limit = 10): Promise<GameScore[]> {
-  if (shouldUseMockData()) return []
-  try {
-    const { data, error } = await supabase
-      .from("game_scores")
-      .select("*")
-      .eq("game_type", gameType)
-      .order("score", { ascending: false })
-      .order("created_at", { ascending: true })
-      .limit(50)
-
-    if (error) throw error
-    if (!data) return []
-
-    // Deduplicate to guarantee strictly 1 entry per unique player (highest score)
-    const seen = new Set<string>()
-    const uniqueScores: GameScore[] = []
-    for (const row of data) {
-      const key = row.player_name?.trim().toLowerCase()
-      if (key && !seen.has(key)) {
-        seen.add(key)
-        uniqueScores.push(row)
-        if (uniqueScores.length >= limit) break
-      }
-    }
-    return uniqueScores
-  } catch (error) {
-    console.warn(`Error fetching ${gameType} leaderboard:`, error)
-    throw error
-  }
-}
-
-export async function saveGameScore(playerName: string, gameType: "dino" | "snake", score: number): Promise<GameScore | null> {
-  if (!playerName || !playerName.trim() || score <= 0) return null
-  const cleanName = playerName.trim().slice(0, 30)
-
-  if (shouldUseMockData()) {
-    return {
-      id: Date.now(),
-      player_name: cleanName,
-      game_type: gameType,
-      score,
-      created_at: new Date().toISOString(),
-    }
-  }
-
-  try {
-    const { data, error } = await supabase.rpc("submit_game_score", {
-      score_player_name: cleanName,
-      score_game_type: gameType,
-      score_value: score,
-    })
-    if (error) {
-      console.error("Error saving score in DB:", error)
-      throw error
-    }
-    return data as GameScore
-  } catch (error) {
-    console.error("Error saving game score:", error)
-    return null
   }
 }

@@ -32,7 +32,6 @@ import {
   Award,
   Search,
   Filter,
-  Gamepad2,
   Mail,
   KeyRound,
   House,
@@ -83,10 +82,6 @@ const ShopProductCard = dynamic(
   { loading: ModuleLoading },
 )
 const ShopLightbox = dynamic(() => import("@/components/shop-lightbox").then((module) => module.ShopLightbox), {
-  ssr: false,
-})
-const KsGamesHub = dynamic(() => import("@/components/games/ks-games-hub").then((module) => module.KsGamesHub), {
-  loading: ModuleLoading,
   ssr: false,
 })
 const CalendarArchive = dynamic(
@@ -291,7 +286,7 @@ export default function KSLigaSite() {
     if (typeof window === "undefined") return
     const params = new URLSearchParams(window.location.search)
     const requestedSection = params.get("section")
-    const validSections = new Set(["overview", "table", "cup", "calendar", "results", "scorers", "lion", "shop", "games", "admin"])
+    const validSections = new Set(["overview", "table", "cup", "calendar", "results", "scorers", "lion", "shop", "admin"])
     const requestedTab = params.get("admin") === "1"
       ? "admin"
       : requestedSection && validSections.has(requestedSection)
@@ -370,11 +365,14 @@ export default function KSLigaSite() {
     setMatchEventsLoadedFor(championshipId)
   }, [])
 
-  const loadVotingData = useCallback(async (championshipId: number | null) => {
+  const votingRequestRef = useRef(0)
+  const loadVotingData = useCallback(async (championshipId: number | null, withCandidates = true) => {
     if (!championshipId) return
     try {
+      const requestId = ++votingRequestRef.current
       const { getChampionshipVotingData } = await loadDatabase()
-      const votingData = await getChampionshipVotingData(championshipId)
+      const votingData = await getChampionshipVotingData(championshipId, withCandidates)
+      if (requestId !== votingRequestRef.current) return
       setVotings(votingData.votings)
       setCandidates(votingData.candidates)
     } catch (error) {
@@ -432,13 +430,12 @@ export default function KSLigaSite() {
         return currentTab
       })
 
-      void loadVotingData(championshipId)
     } catch (error) {
       console.error("Error loading championship data:", error)
     } finally {
       if (!silent && requestId === championshipRequestRef.current) setLoading(false)
     }
-  }, [championships, loadVotingData])
+  }, [championships])
 
   const triggerPullRefresh = useCallback(async () => {
     setIsPullRefreshing(true)
@@ -454,7 +451,7 @@ export default function KSLigaSite() {
       if (currentChampionshipId) {
         await loadDataForChampionship(currentChampionshipId, true)
       }
-      if (activeTab === "lion") await loadVotingData(currentChampionshipId)
+      if (["overview", "lion"].includes(activeTab)) await loadVotingData(currentChampionshipId, activeTab === "lion")
       if (activeTab === "shop") await loadProductsData()
 
       setRefreshSuccess(true)
@@ -485,12 +482,12 @@ export default function KSLigaSite() {
 
     const refreshVoting = () => {
       if (document.visibilityState === "visible") {
-        void loadVotingData(currentChampionshipId)
+        void loadVotingData(currentChampionshipId, activeTab === "lion")
       }
     }
 
     refreshVoting()
-    const pollInterval = window.setInterval(refreshVoting, 15000)
+    const pollInterval = window.setInterval(refreshVoting, activeTab === "lion" ? 15_000 : 60_000)
     window.addEventListener("focus", refreshVoting)
 
     return () => {
@@ -611,15 +608,13 @@ export default function KSLigaSite() {
     const loadId = window.setTimeout(() => {
       if (activeTab === "results" && matchEventsLoadedFor !== currentChampionshipId) {
         void loadMatchEvents(results, currentChampionshipId)
-      } else if (activeTab === "lion") {
-        void loadVotingData(currentChampionshipId)
       } else if (activeTab === "shop" && !productsLoaded) {
         void loadProductsData()
       }
     }, 0)
 
     return () => window.clearTimeout(loadId)
-  }, [activeTab, currentChampionshipId, loadMatchEvents, loadProductsData, loadVotingData, matchEventsLoadedFor, productsLoaded, results])
+  }, [activeTab, currentChampionshipId, loadMatchEvents, loadProductsData, matchEventsLoadedFor, productsLoaded, results])
 
   const applyOrganizerProfile = useCallback((profile: Organizer | null) => {
     if (!profile?.is_active) {
@@ -768,7 +763,6 @@ export default function KSLigaSite() {
     { id: "scorers", label: "Статистика гравців", shortLabel: "Статистика", icon: Users },
     { id: "lion", label: "Лев матчу", shortLabel: "Лев", icon: Vote },
     { id: "shop", label: "KS Shop", shortLabel: "Shop", icon: ShoppingBag },
-    { id: "games", label: "KS Games", shortLabel: "Ігри", icon: Gamepad2 },
     { id: "admin", label: "Панель адміністратора", shortLabel: "Адмін", icon: Settings },
   ]
   const mobilePrimaryNavigation = mobileNavigation.filter(({ id }) => ["overview", "table", "cup", "calendar"].includes(id))
@@ -1072,16 +1066,6 @@ export default function KSLigaSite() {
                     >
                       <ShoppingBag className="h-4 w-4" />
                       <span className="ml-1.5">KS Shop</span>
-                    </TabsTrigger>
-                    <TabsTrigger
-                      value="games"
-                      className="ios-segment flex items-center justify-center relative"
-                    >
-                      <Gamepad2 className="h-4 w-4 text-amber-500" />
-                      <span className="ml-1.5">KS Games</span>
-                      <span className="ml-1 px-1.5 py-0.2 text-[8px] font-black uppercase bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 rounded-full leading-none shadow-xs">
-                        New
-                      </span>
                     </TabsTrigger>
                   </TabsList>
                 </div>
@@ -2317,11 +2301,6 @@ export default function KSLigaSite() {
                       </>
                     )
                 })()}
-                </TabsContent>
-
-                {/* KS Games Tab */}
-                <TabsContent value="games" className="liquid-module outline-none space-y-4 w-full flex flex-col items-center">
-                  <KsGamesHub teams={teams} />
                 </TabsContent>
 
                 {/* Admin Tab */}

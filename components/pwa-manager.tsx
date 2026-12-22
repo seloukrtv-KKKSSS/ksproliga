@@ -9,6 +9,17 @@ export function PwaManager() {
   useEffect(() => {
     if (window.location.pathname.startsWith("/obs/")) return
 
+    // Retire old per-device records even for returning offline users.
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("ks_arcade_") || [
+          "ks_player_name", "ks_games_muted", "ks_fm_unlocked", "fm_audio_muted",
+          "ksliga_fm_current_user", "ksliga_fm_current_club",
+        ].includes(key)) localStorage.removeItem(key)
+      }
+      sessionStorage.removeItem("ks_fm_unlocked")
+    } catch { /* Storage may be disabled. */ }
+
     const syncConnection = () => setIsOffline(!navigator.onLine)
     syncConnection()
 

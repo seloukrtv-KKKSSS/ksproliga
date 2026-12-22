@@ -51,9 +51,6 @@ BEGIN
     EXECUTE 'CREATE INDEX IF NOT EXISTS organizer_logs_created_at_idx ON public.organizer_logs (created_at DESC)';
   END IF;
 
-  IF to_regclass('public.game_scores') IS NOT NULL THEN
-    EXECUTE 'CREATE INDEX IF NOT EXISTS game_scores_leaderboard_idx ON public.game_scores (game_type, score DESC, created_at, id)';
-  END IF;
 END
 $$;
 

@@ -2255,9 +2255,7 @@
     height: 0.7rem;
   }
 
-  .ks-admin-scope > :first-child,
-  .ks-games-scope > :first-child,
-  .fm-shell > :first-child {
+  .ks-admin-scope > :first-child {
     border-color: rgba(132, 193, 255, 0.28) !important;
   }
 
@@ -2300,14 +2298,6 @@
   .text-slate-450,
   .text-slate-400 {
     color: #7486a1 !important;
-  }
-
-  .arcade-no-select,
-  .arcade-btn {
-    user-select: none !important;
-    -webkit-user-select: none !important;
-    -webkit-touch-callout: none !important;
-    -webkit-tap-highlight-color: transparent !important;
   }
 
   /* Bring legacy white/slate surfaces into the same material family. */

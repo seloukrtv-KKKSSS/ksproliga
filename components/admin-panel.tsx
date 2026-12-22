@@ -133,7 +133,6 @@ const ANALYTICS_SECTION_NAMES: Record<string, string> = {
   scorers: "Статистика гравців",
   lion: "Голосування (Лев матчу)",
   shop: "Магазин KS Shop",
-  games: "KS Games",
   cup: "Кубок",
 }
 

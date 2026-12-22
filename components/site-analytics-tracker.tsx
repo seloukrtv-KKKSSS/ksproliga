@@ -5,7 +5,7 @@ import { useEffect } from "react"
 const SESSION_KEY = "ks_pwa_session_id"
 const LAST_ACTIVE_KEY = "ks_pwa_last_active"
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000
-const HEARTBEAT_MS = 15_000
+const HEARTBEAT_MS = 60_000
 const PRODUCTION_HOSTS = new Set(["ksliga.com", "www.ksliga.com"])
 
 interface SiteAnalyticsTrackerProps {

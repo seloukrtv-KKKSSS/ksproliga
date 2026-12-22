@@ -4,7 +4,7 @@ import type { CupConfig, CupFixture, CupState } from "./cup"
 export const SPONSOR_PLACEMENTS = [
   ["overview", "Огляд"], ["table", "Таблиця"], ["cup", "Кубок"], ["calendar", "Календар"],
   ["results", "Результати"], ["scorers", "Статистика гравців"], ["lion", "Лев матчу"],
-  ["shop", "Магазин"], ["games", "Ігри"], ["match", "Сторінки матчів"],
+  ["shop", "Магазин"], ["match", "Сторінки матчів"],
   ["team", "Сторінки команд"], ["player", "Сторінки гравців"], ["posters", "Афіші"],
 ] as const
 export type SponsorPlacement = typeof SPONSOR_PLACEMENTS[number][0]
