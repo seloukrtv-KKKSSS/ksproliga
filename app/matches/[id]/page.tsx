@@ -13,6 +13,7 @@ export function generateStaticParams() {
   return []
 }
 
+const snapshotTime = cache(() => Date.now())
 const read = cache(getMatchById)
 
 function lookup(id: string) {
@@ -49,5 +50,5 @@ export default async function MatchPage({ params }: MatchPageProps) {
   if (!match) notFound()
   const initial = await loadDetail(match.id, read)
   if (!initial) notFound()
-  return <Detail key={id} initial={initial} generatedAt={Date.now()} />
+  return <Detail key={id} initial={initial} generatedAt={snapshotTime()} />
 }

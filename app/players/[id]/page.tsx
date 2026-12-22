@@ -12,6 +12,7 @@ export function generateStaticParams() {
   return []
 }
 
+const snapshotTime = cache(() => Date.now())
 const read = cache(getPlayerById)
 
 function lookup(id: string) {
@@ -37,5 +38,5 @@ export default async function PlayerPage({ params }: PlayerPageProps) {
   if (!player) notFound()
   const initial = await loadDetail(player.id, read)
   if (!initial) notFound()
-  return <Detail key={id} initial={initial} generatedAt={Date.now()} />
+  return <Detail key={id} initial={initial} generatedAt={snapshotTime()} />
 }

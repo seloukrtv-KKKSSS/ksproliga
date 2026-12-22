@@ -12,6 +12,7 @@ export function generateStaticParams() {
   return []
 }
 
+const snapshotTime = cache(() => Date.now())
 const read = cache(getTeamById)
 
 function lookup(id: string) {
@@ -42,5 +43,5 @@ export default async function TeamPage({ params }: TeamPageProps) {
   if (!team) notFound()
   const initial = await loadDetail(team.id, read)
   if (!initial) notFound()
-  return <Detail key={id} initial={initial} generatedAt={Date.now()} />
+  return <Detail key={id} initial={initial} generatedAt={snapshotTime()} />
 }
