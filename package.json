@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "next build",
+    "build": "node --experimental-strip-types scripts/test-analytics.mjs && node --experimental-strip-types scripts/test-match-utils.mjs && node --experimental-strip-types scripts/test-match-event-summary.mjs && node --experimental-strip-types scripts/test-telegram.mjs && node --experimental-strip-types scripts/test-cup.mjs && node --experimental-strip-types scripts/test-cup-sql.mjs && node --experimental-strip-types scripts/test-tournament-sponsors.mjs && node --experimental-strip-types scripts/test-posters.mjs && node --experimental-strip-types scripts/test-cup-posters.mjs && node --experimental-strip-types scripts/test-team-updates.mjs && node --experimental-strip-types scripts/test-player-stats.mjs && node scripts/test-player-statistics-sql.mjs && node scripts/test-player-dedup.mjs && node scripts/test-roster-import.mjs && node scripts/test-document-rosters.mjs && node --experimental-strip-types scripts/test-lion-voting.mjs && node --experimental-strip-types scripts/test-arcade.mjs && next build",
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
