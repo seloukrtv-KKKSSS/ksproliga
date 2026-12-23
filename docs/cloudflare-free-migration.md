@@ -13,7 +13,15 @@
 - [x] Обидва нові NS повертають правильний MX. На vick усі 5 TXT збігаються із збереженою копією, у стані pending замість A отримано SOA. За подальшим рішенням власника делегування виконано 23.12.2026 без очікування повного TTL. На 24.12.2026 07:52 UTC заплановано повторну перевірку й завершення DNSSEC, без повторної зміни NS.
 - [ ] Перевірити після зміни NS статус Active, TLS, www, пошту і налаштувати новий DS. Старий DS не повертати. База залишається в Supabase. Vercel і робоча БД залишені на місці.
 
-Повторна збірка з кореня ksproliga потребує NEXT_PUBLIC_SUPABASE_URL і NEXT_PUBLIC_SUPABASE_ANON_KEY у форматі sb_publishable_. Використовується лише публічний ключ. Виконати `node cloudflare/build.mjs`, взяти шлях каталогу з `build/cloudflare-latest.txt`, передати його wrangler.json через -c у Wrangler. Для перевірки виконати `node cloudflare/smoke.mjs https://ksliga.seloukrtv.workers.dev`. Тестові ID у smoke відповідають поточній БД. Не публікувати увесь каталог build, публічні файли лежать лише в out конкретної збірки.
+## Публікація з GitHub
+
+Джерело коду — `seloukrtv-KKKSSS/ksproliga`, робоча гілка — `main`. Публікація спрямована у Worker `ksliga`. Для змін з інших гілок спочатку потрібне злиття в `main`.
+
+1. Використати Node з `.node-version` і залежності з `pnpm-lock.yaml`. Для збірки потрібні лише публічні налаштування Supabase `NEXT_PUBLIC_SUPABASE_URL` та `NEXT_PUBLIC_SUPABASE_ANON_KEY` (ключ `sb_publishable_`). Не додавати паролі, service role або резервні копії в Git.
+2. Запустити `npm run cf:build`. Команда перевіряє типи, кеш, резервування, голосування, команди, гравців і матчі та створює статичні сторінки. Якщо перевірка завершується з помилкою, публікація зупиняється.
+3. Після успішної збірки `npm run cf:deploy` використовує згенерований `build/wrangler.json`. У сайт потрапляє тільки каталог `out` цієї збірки та код Worker. Міграції робочої БД не запускаються.
+4. Звірити `commit` на https://ksliga.com/release.json з SHA в GitHub. Перевірити сайт командою `node cloudflare/smoke.mjs https://ksliga.com` і перенаправлення www на основний домен.
+5. Для швидкого повернення попередньої версії відкрити Cloudflare → Workers & Pages → ksliga → Deployments → Rollback. Узгодити `main` з робочою версією через `git revert`, щоб наступна публікація не повернула помилку.
 
 ## Постійна архітектура
 
