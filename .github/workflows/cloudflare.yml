@@ -1,0 +1,51 @@
+name: Deploy ksliga to Cloudflare
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-ksliga-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'seloukrtv-KKKSSS/ksproliga' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: cloudflare-ksliga
+      url: https://ksliga.com
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Install locked dependencies
+        run: |
+          npm install -g pnpm@11.19.0
+          pnpm install --frozen-lockfile
+      - name: Test and build static site
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: npm run cf:build
+      - name: Deploy Worker and assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run cf:deploy
+      - name: Verify live commit and public pages
+        run: |
+          for attempt in {1..18}; do
+            if curl -fsS --max-time 10 https://ksliga.com/release.json | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha'; then
+              exec node cloudflare/smoke.mjs https://ksliga.com
+            fi
+            sleep 5
+          done
+          echo "::error::Production SHA did not match $GITHUB_SHA"
+          exit 1
