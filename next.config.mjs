@@ -1,6 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Match named bulk crawlers only. Search, social previews and broadcast clients stay on normal routes.
+  async redirects() {
+    return ["/players/:id", "/teams/:id", "/matches/:id", "/obs/:path*"].map((source) => ({
+      source,
+      has: [{ type: "header", key: "user-agent", value: ".*(?:GPTBot|ClaudeBot|CCBot|Bytespider|Amazonbot|meta-externalagent|AhrefsBot|SemrushBot)(?:[/; )].*|$)" }],
+      destination: "/robots.txt",
+      permanent: false,
+    }))
+  },
   async headers() {
     return [
       {

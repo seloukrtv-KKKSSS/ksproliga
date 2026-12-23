@@ -57,11 +57,12 @@ function renderCandidateRow(rank: number): string {
 </article>`
 }
 
-export function renderLionVotingDocument(matchId: number | null, refreshMs: number): string {
+export function renderLionVotingDocument(matchId: number | null, refreshMs: number, config?: { url: string; key: string } | null): string {
   const validMatchId = matchId !== null && Number.isSafeInteger(matchId) && matchId > 0
   const interval = Number.isSafeInteger(refreshMs) && refreshMs > 0 ? refreshMs : 5_000
+  const source = config ? ' data-origin="' + encodeURIComponent(config.url) + '" data-public-key="' + encodeURIComponent(config.key) + '"' : ""
   const content = validMatchId
-    ? `<section class="widget" id="widget" data-match-id="${matchId}" data-refresh-ms="${interval}" aria-label="Результати голосування за лева матчу">
+    ? `<section class="widget" id="widget"${source} data-match-id="${matchId}" data-refresh-ms="${interval}" aria-label="Результати голосування за лева матчу">
   <header class="header">
     <div class="heading"><p class="eyebrow">KS LIGA</p><h1>Лев матчу</h1><p id="match-label">Голосування глядачів</p></div>
     <span class="top-label">ТОП 3</span>
@@ -89,7 +90,7 @@ export function renderLionVotingDocument(matchId: number | null, refreshMs: numb
 </head>
 <body>
   <main class="stage">${content}</main>
-  ${validMatchId ? '<script src="/obs/lion-voting.js?v=1" defer></script>' : ""}
+  ${validMatchId ? '<script src="/obs/lion-voting.js?v=2" defer></script>' : ""}
 </body>
 </html>`
 }

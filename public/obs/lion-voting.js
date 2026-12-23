@@ -1,4 +1,4 @@
-/* Standalone CEF display: no framework, realtime socket, animation or render loop. */
+/* Standalone CEF display: no React, animation or render loop. */
 (function () {
   "use strict"
 
@@ -7,6 +7,18 @@
 
   var interval = Number(widget.getAttribute("data-refresh-ms")) || 5000
   var endpoint = "/obs/lion-voting/data?matchId=" + widget.getAttribute("data-match-id")
+  var origin = decodeURIComponent(widget.getAttribute("data-origin") || "")
+  var key = decodeURIComponent(widget.getAttribute("data-public-key") || "")
+  var id = widget.getAttribute("data-match-id")
+  var directUrl = origin && key ? origin + "/rest/v1/rpc/lion_overlay?p_match_id=" + id : ""
+  var retryDirectAt = 0
+  var phase = ""
+  var idle = false
+  var listening = false
+  var client = null
+  var channel = null
+  var loadingSDK = false
+  var changed = false
   var matchLabel = document.getElementById("match-label")
   var totalLabel = document.getElementById("total-votes")
   var empty = document.getElementById("empty-state")
@@ -91,6 +103,54 @@
     if (active && navigator.onLine !== false) timer = setTimeout(refresh, delay)
   }
 
+  function disconnect() {
+    var previous = channel
+    channel = null
+    listening = false
+    if (previous) void client.removeChannel(previous)
+  }
+
+  // Closed displays stop sampling. A reopened poll or corrected result wakes the display.
+  function watchChanges() {
+    if (!active || !idle || channel || loadingSDK || navigator.onLine === false) return
+    if (!window.supabase) {
+      loadingSDK = true
+      var script = document.createElement("script")
+      script.src = "/obs/sdk"
+      script.onload = function () {
+        loadingSDK = false
+        if (window.supabase) watchChanges()
+      }
+      script.onerror = function () { loadingSDK = false }
+      document.head.appendChild(script)
+      return
+    }
+    try {
+      if (!client) client = window.supabase.createClient(origin, key, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      })
+      var current = client.channel("overlay-" + id)
+      channel = current
+      function wake() {
+        if (current !== channel || !active) return
+        if (request) changed = true
+        else schedule(250)
+      }
+      var tables = ["match_votings", "voting_candidates"]
+      tables.forEach(function (table) {
+        current.on("postgres_changes", { event: "*", schema: "public", table: table, filter: "match_id=eq." + id }, wake)
+      })
+      current.subscribe(function (state) {
+        if (current !== channel) return
+        listening = state === "SUBSCRIBED"
+        if (listening) wake() // close the gap between the first read and subscription
+        else schedule(60000)
+      })
+    } catch {
+      disconnect()
+    }
+  }
+
   async function refresh() {
     if (!active || request || navigator.onLine === false) return
     clearTimer()
@@ -98,11 +158,14 @@
     request = current
     var timeout = setTimeout(function () { current.abort() }, 10000)
     var responseStatus = 0
+    var direct = directUrl && Date.now() >= retryDirectAt
+    var nextDelay = interval
 
     try {
       var headers = { Accept: "application/json" }
-      if (etag) headers["If-None-Match"] = etag
-      var response = await fetch(endpoint, {
+      if (direct) headers.apikey = key
+      else if (etag) headers["If-None-Match"] = etag
+      var response = await fetch(direct ? directUrl : endpoint, {
         headers: headers,
         cache: "no-store",
         credentials: "omit",
@@ -118,14 +181,30 @@
         var data = await response.json()
         if (!active || request !== current) return
         if (!validSnapshot(data)) throw new Error("Invalid snapshot")
+        phase = data.phase
+        idle = direct && (data.phase === "closed" || data.phase === "waiting" || data.phase === "scheduled")
+        if (idle) {
+          nextDelay = 60000
+          if (data.phase === "scheduled") nextDelay = Math.min(listening ? 2147483647 : 60000, Math.max(1000, data.startIn * 1000))
+          watchChanges()
+          if (listening && data.phase !== "scheduled") nextDelay = null
+        } else {
+          disconnect()
+        }
         render(data)
         hasSnapshot = true
         etag = response.headers.get("ETag") || ""
         failures = 0
       }
-      connection("НАЖИВО", "live")
+      connection(idle ? (phase === "closed" ? "ЗАВЕРШЕНО" : "ОЧІКУВАННЯ") : "НАЖИВО", "live")
     } catch {
       if (!active || request !== current) return
+      // Networks that filter Supabase can still use the same-origin endpoint.
+      if (direct) {
+        retryDirectAt = Date.now() + 60000
+        changed = true
+        return
+      }
       failures += 1
       // Never replace a previously displayed result with zeros or demo data.
       if (!hasSnapshot) {
@@ -139,12 +218,17 @@
       if (request === current) {
         request = null
         // One request at a time; bounded backoff also limits work during outages.
-        schedule(failures ? Math.min(60000, interval * Math.pow(2, Math.min(failures, 5))) : interval)
+        if (changed) {
+          changed = false
+          schedule(250)
+        } else if (failures) schedule(Math.min(60000, interval * Math.pow(2, Math.min(failures, 5))))
+        else if (nextDelay !== null) schedule(nextDelay)
       }
     }
   }
 
   function offline() {
+    disconnect()
     clearTimer()
     if (request) request.abort()
     connection("НЕМАЄ ЗВ’ЯЗКУ", "stale")
@@ -152,6 +236,7 @@
 
   function stop() {
     active = false
+    disconnect()
     clearTimer()
     if (request) request.abort()
     request = null

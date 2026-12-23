@@ -1,3 +1,4 @@
+import { leagueParams } from "@/lib/static-league-params"
 import { cache } from "react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
@@ -9,7 +10,7 @@ import Detail from "./detail"
 export const revalidate = 43200
 
 export function generateStaticParams() {
-  return []
+  return leagueParams("players")
 }
 
 const snapshotTime = cache(() => Date.now())

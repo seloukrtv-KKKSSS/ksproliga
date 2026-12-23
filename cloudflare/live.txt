@@ -1,0 +1,20 @@
+"use client"
+import {useEffect,useState} from "react"
+import Detail from "./detail"
+import {loadDetail,type Snapshot} from "./data"
+export default function Live({id,label}:{id:string,label:string}) {
+  const [result,setResult]=useState<{data:Snapshot,time:number}>()
+  const [error,setError]=useState("")
+  useEffect(()=>{
+    let active=true
+    const number=Number(id==="latest"?location.pathname.split("/").filter(Boolean).at(-1):id)
+    if(!Number.isSafeInteger(number)||number<1){ setError("Сторінку не знайдено");return }
+    loadDetail(number).then(data=>{
+      if(!active)return
+      if(data)setResult({data,time:Date.now()})
+      else setError("Запис недоступний")
+    }).catch(()=>{if(active)setError("Не вдалося завантажити дані. Оновіть сторінку.")})
+    return ()=>{active=false}
+  },[id])
+  return result?<Detail initial={result.data} generatedAt={result.time}/>:<main className="detail-page"><h1>{label}</h1><p role="status">{error||"Завантаження…"}</p><a href="/">На головну</a></main>
+}

@@ -1,0 +1,16 @@
+import names from "./names.json"
+import Live from "./live"
+const labels: Record<string,string> = names
+type Props = {params:Promise<{id:string}>}
+export const dynamicParams = false
+export function generateStaticParams() {
+  return [...Object.keys(labels),"latest"].map(id=>({id}))
+}
+export async function generateMetadata({params}:Props) {
+  const title = (labels[(await params).id] || "Спорт") + " | KS LIGA"
+  return {title,openGraph:{title}}
+}
+export default async function Page({params}:Props) {
+  const {id} = await params
+  return <Live key={id} label={labels[id] || "KS LIGA"} id={id}/>
+}

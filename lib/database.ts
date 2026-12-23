@@ -1550,7 +1550,7 @@ export async function getChampionshipCandidates(championshipId: number): Promise
   }
 }
 
-export async function getChampionshipVotingData(championshipId: number, withCandidates = true): Promise<{
+export async function getChampionshipVotingData(championshipId: number, withCandidates = true, archive?: boolean): Promise<{
   votings: MatchVoting[]
   candidates: VotingCandidate[]
 }> {
@@ -1563,27 +1563,28 @@ export async function getChampionshipVotingData(championshipId: number, withCand
   }
 
   try {
-    const [votingsResult, candidatesResult] = await Promise.all([
-      supabase
-        .from("match_votings")
-        .select("match_id,is_active,start_time,end_time,created_at,matches!inner()")
-        .eq("matches.championship_id", championshipId),
-      withCandidates
-        ? supabase
-            .from("voting_candidates")
-            .select("id,match_id,player_name,team_name,votes,is_hidden,created_at,matches!inner()")
-            .eq("matches.championship_id", championshipId)
-            .order("votes", { ascending: false })
-        : { data: [], error: null },
-    ])
+    const { data: votings, error } = await supabase
+      .from("match_votings")
+      .select("match_id,is_active,start_time,end_time,created_at,matches!inner()")
+      .eq("matches.championship_id", championshipId)
+    if (error) throw error
+    if (!withCandidates) return { votings, candidates: [] }
 
-    if (votingsResult.error) throw votingsResult.error
-    if (candidatesResult.error) throw candidatesResult.error
+    // Only read archived rosters when the archive is actually open.
+    const now = Date.now()
+    const ids = votings.filter(vote => {
+      const completed = !vote.is_active || (vote.end_time && Date.parse(vote.end_time) < now)
+      return archive === undefined || archive === Boolean(completed)
+    }).map(vote => vote.match_id)
+    if (!ids.length) return { votings, candidates: [] }
 
-    return {
-      votings: votingsResult.data ?? [],
-      candidates: candidatesResult.data ?? [],
-    }
+    const { data: candidates, error: candidateError } = await supabase
+      .from("voting_candidates")
+      .select("id,match_id,player_name,team_name,votes,is_hidden,created_at")
+      .in("match_id", ids)
+      .order("votes", { ascending: false })
+    if (candidateError) throw candidateError
+    return { votings, candidates }
   } catch (error) {
     console.warn("Database error getting championship voting data:", error)
     return { votings: [], candidates: [] }

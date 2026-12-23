@@ -35,3 +35,7 @@ AI_INTEGRATIONS_GUIDE.md
 *AI_GUIDE*.md
 *SETUP_GUIDE*.md
 /KSLIGA_CODEX_LOCAL.md
+
+# Local Cloudflare tooling
+.wrangler/
+.dev.vars*

@@ -71,7 +71,7 @@ const source = await readFile(new URL("../public/obs/lion-voting.js", import.met
 
 // Track writes even when a setter receives an identical value: those writes can
 // still invalidate browser rendering and are the regression this suite catches.
-function createDisplay({ hidden = false, online = true } = {}) {
+function createDisplay({ hidden = false, online = true, direct = false } = {}) {
   const writes = []
   function element(label, attributes = {}, initiallyHidden = false, initialText = "") {
     let text = initialText
@@ -100,6 +100,16 @@ function createDisplay({ hidden = false, online = true } = {}) {
     return { row, fields }
   })
   const widget = element("widget", { "data-match-id": "42", "data-refresh-ms": "5000" })
+  if (direct) {
+    const get = widget.getAttribute
+    widget.getAttribute = k => ({ "data-origin": "https://example.supabase.co", "data-public-key": "public" })[k] || get(k)
+  }
+  const callbacks = {}
+  const channel = {
+    on(event, options, callback) { callbacks[options.table] = callback; return this },
+    subscribe(callback) { callbacks.subscribe = callback },
+  }
+  const sdk = { createClient: () => ({ channel: () => channel, removeChannel: () => { callbacks.removed = true } }) }
   widget.querySelectorAll = () => rows.map(({ row }) => row)
   const elements = {
     widget,
@@ -119,7 +129,7 @@ function createDisplay({ hidden = false, online = true } = {}) {
   const document = { hidden, getElementById: (id) => elements[id] }
   const context = vm.createContext({
     document, navigator, AbortController,
-    window: { addEventListener: (name, handler) => listeners.set(name, handler) },
+    window: { supabase: sdk, addEventListener: (name, handler) => listeners.set(name, handler) },
     setTimeout: (handler, delay) => {
       const id = ++timerId
       timers.set(id, { handler, due: now + delay })
@@ -156,7 +166,7 @@ function createDisplay({ hidden = false, online = true } = {}) {
     for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
   }
   return {
-    writes, rows, elements, calls, document, navigator,
+    writes, rows, elements, calls, document, navigator, callbacks,
     get maxOutstanding() { return maxOutstanding },
     get timerCount() { return timers.size },
     nextDelay: () => Math.min(...[...timers.values()].map(({ due }) => due - now)),
@@ -309,3 +319,28 @@ await initiallyOffline.respond({ ...snapshot, totalVotes: -1 })
 assert.equal(initiallyOffline.elements["total-votes"].textContent, "100", "Invalid data preserves the last valid snapshot")
 
 console.log("Lion voting model, static document and CEF client regression tests passed")
+
+const direct = createDisplay({ direct: true })
+assert.equal(direct.calls[0].url, "https://example.supabase.co/rest/v1/rpc/lion_overlay?p_match_id=42")
+assert.equal(direct.calls[0].options.headers.apikey, "public")
+await direct.respond({ ...snapshot, phase: "closed" })
+assert.equal(direct.nextDelay(), 60000)
+direct.callbacks.subscribe("SUBSCRIBED")
+await direct.advance(250)
+await direct.respond({ ...snapshot, phase: "closed" })
+assert.equal(direct.timerCount, 0)
+await direct.advance(86400000)
+assert.equal(direct.calls.length, 2)
+direct.callbacks.match_votings()
+await direct.advance(250)
+await direct.respond({ ...snapshot, phase: "live" })
+assert.equal(direct.callbacks.removed, true)
+assert.equal(direct.nextDelay(), 5000)
+await direct.advance(5000)
+direct.calls.at(-1).fail()
+await direct.flush()
+await direct.advance(250)
+assert.equal(direct.calls.at(-1).url, "/obs/lion-voting/data?matchId=42")
+assert.equal(direct.calls.at(-1).options.headers.apikey, undefined)
+await direct.respond(snapshot)
+assert.equal(direct.nextDelay(), 5000)

@@ -9,16 +9,16 @@ type LionVotingResult =
   | { status: "not-found" }
   | { status: "unavailable" }
 
-function getPublicConfiguration(): { url: string; key: string } | null {
+export function getPublicConfiguration(): { url: string; key: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
   if (!url || !key) return null
 
   try {
     const parsedUrl = new URL(url)
-    if (!["https:", "http:"].includes(parsedUrl.protocol) || !parsedUrl.hostname) return null
+    if (parsedUrl.protocol !== "https:" || parsedUrl.origin !== url.replace(/\/$/, "")) return null
     // This public broadcast endpoint must never gain service-role access through a misconfigured key.
-    if (key.startsWith("sb_publishable_") && key.length > 20) return { url, key }
+    if (key.startsWith("sb_publishable_") && key.length > 20) return { url: parsedUrl.origin, key }
     const parts = key.split(".")
     if (parts.length !== 3) return null
     const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"))

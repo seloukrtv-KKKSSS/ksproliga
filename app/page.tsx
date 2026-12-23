@@ -371,14 +371,14 @@ export default function KSLigaSite() {
     try {
       const requestId = ++votingRequestRef.current
       const { getChampionshipVotingData } = await loadDatabase()
-      const votingData = await getChampionshipVotingData(championshipId, withCandidates)
+      const votingData = await getChampionshipVotingData(championshipId, withCandidates, showArchive)
       if (requestId !== votingRequestRef.current) return
       setVotings(votingData.votings)
       setCandidates(votingData.candidates)
     } catch (error) {
       console.error("Error loading voting data:", error)
     }
-  }, [])
+  }, [showArchive])
 
   const loadProductsData = useCallback(async () => {
     try {
@@ -447,10 +447,10 @@ export default function KSLigaSite() {
     }
 
     try {
+      const { clearPublicReads } = await import("@/lib/supabase")
+      clearPublicReads()
+      // Updating championships triggers the selected tournament's loading effect.
       await loadInitialData()
-      if (currentChampionshipId) {
-        await loadDataForChampionship(currentChampionshipId, true)
-      }
       if (["overview", "lion"].includes(activeTab)) await loadVotingData(currentChampionshipId, activeTab === "lion")
       if (activeTab === "shop") await loadProductsData()
 
@@ -463,7 +463,7 @@ export default function KSLigaSite() {
       setRefreshSuccess(false)
       setPullDistance(0)
     }
-  }, [activeTab, currentChampionshipId, loadDataForChampionship, loadInitialData, loadProductsData, loadVotingData])
+  }, [activeTab, currentChampionshipId, loadInitialData, loadProductsData, loadVotingData])
 
   useEffect(() => {
     const loadId = window.setTimeout(() => void loadInitialData(), 0)
@@ -480,21 +480,28 @@ export default function KSLigaSite() {
   useEffect(() => {
     if (!currentChampionshipId || !["overview", "lion"].includes(activeTab)) return
 
+    let lastRead = 0
+    let busy = false
     const refreshVoting = () => {
-      if (document.visibilityState === "visible") {
-        void loadVotingData(currentChampionshipId, activeTab === "lion")
-      }
+      if (document.hidden || busy || Date.now() - lastRead < 5_000) return
+      lastRead = Date.now()
+      busy = true
+      void loadVotingData(currentChampionshipId, activeTab === "lion").finally(() => { busy = false })
     }
 
     refreshVoting()
-    const pollInterval = window.setInterval(refreshVoting, activeTab === "lion" ? 15_000 : 60_000)
+    const archive = activeTab === "lion" && showArchive
+    const pollInterval = archive ? undefined : window.setInterval(refreshVoting, activeTab === "lion" ? 15_000 : 60_000)
     window.addEventListener("focus", refreshVoting)
+    document.addEventListener("visibilitychange", refreshVoting)
 
     return () => {
+      votingRequestRef.current++
       window.clearInterval(pollInterval)
       window.removeEventListener("focus", refreshVoting)
+      document.removeEventListener("visibilitychange", refreshVoting)
     }
-  }, [activeTab, currentChampionshipId, loadVotingData])
+  }, [activeTab, currentChampionshipId, loadVotingData, showArchive])
 
   useEffect(() => {
     let startY = 0
@@ -586,12 +593,9 @@ export default function KSLigaSite() {
 
   // Callback for AdminPanel to notify that data changed
   const handleDataChange = useCallback(async () => {
-    // Reload championship-specific data silently without triggering F5 or unmounting tabs
-    if (currentChampionshipId) {
-      await loadDataForChampionship(currentChampionshipId, true)
-    }
-
     try {
+      const { clearPublicReads } = await import("@/lib/supabase")
+      clearPublicReads()
       const { getChampionships } = await loadDatabase()
       const championshipsData = await getChampionships()
       setChampionships(championshipsData)
@@ -599,7 +603,7 @@ export default function KSLigaSite() {
     } catch (error) {
       console.error("Error refreshing data after admin change:", error)
     }
-  }, [currentChampionshipId, loadDataForChampionship, loadProductsData, productsLoaded])
+  }, [loadProductsData, productsLoaded])
 
   // Heavy secondary data is fetched only when its tab is opened.
   useEffect(() => {

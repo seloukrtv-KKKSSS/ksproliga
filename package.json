@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "next build",
+    "test:public-cache": "node --experimental-strip-types scripts/test-public-cache.mjs",
+    "test:backup": "node scripts/test-backup.mjs",
+    "cf:build": "npm run typecheck && npm run test:public-cache && npm run test:backup && npm run test:lion-voting && npm run test:teams && npm run test:players && npm run test:match-utils && node cloudflare/build.mjs",
+    "cf:deploy": "npx --yes wrangler@4.177.0 deploy --config build/wrangler.json",
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
@@ -22,7 +26,7 @@
     "test:players:dedup": "node scripts/test-player-dedup.mjs",
     "test:players:rosters": "node scripts/test-roster-import.mjs",
     "test:players:documents": "node scripts/test-document-rosters.mjs",
-    "test:lion-voting": "node --experimental-strip-types scripts/test-lion-voting.mjs",
+    "test:lion-voting": "node --experimental-strip-types scripts/test-lion-voting.mjs && node scripts/test-lion-overlay-sql.mjs",
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm test:analytics && pnpm test:match-utils && pnpm test:match-events && pnpm test:telegram && pnpm test:posters && pnpm test:cup-posters && pnpm test:cup && pnpm test:tournament-sponsors && pnpm test:teams && pnpm test:players && pnpm test:players:sql && pnpm test:players:dedup && pnpm test:players:rosters && pnpm test:players:documents && pnpm test:lion-voting && pnpm build"
   },

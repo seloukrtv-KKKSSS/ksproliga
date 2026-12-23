@@ -27,7 +27,75 @@ if (!isSupabaseConfigured && process.env.NODE_ENV === "development") {
   console.warn("Supabase is not configured; the app will use local demo data.")
 }
 
+// Cache only anonymous, public REST reads in this tab. Never store credentials.
+const publicReadTtl = new Map([
+  ["championships", 120_000], ["teams", 120_000], ["players", 60_000],
+  ["matches", 20_000], ["match_goals", 30_000], ["match_cards", 30_000],
+  ["tournament_sponsors", 120_000],
+])
+type PublicRead = { text: string; status: number; headers: [string, string][]; until: number }
+const reads = new Map<string, PublicRead>()
+const pending = new Map<string, Promise<PublicRead>>()
+let generation = 0
+
+export function clearPublicReads() {
+  generation++
+  reads.clear()
+  pending.clear()
+}
+
+async function publicFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (input instanceof Request) return fetch(input, init)
+  const request = new Request(input, init)
+  const url = new URL(request.url)
+  const headers = request.headers
+  const auth = headers.get("authorization")
+  const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1]
+  const ttl = table && publicReadTtl.get(table)
+  if (request.method !== "GET") {
+    const response = await fetch(input, init)
+    if (response.ok && !["/rest/v1/rpc/record_user_analytics", "/rest/v1/rpc/update_user_analytics_duration"].includes(url.pathname)) clearPublicReads()
+    return response
+  }
+  if (!ttl || url.origin !== supabaseUrl || headers.get("apikey") !== supabaseAnonKey ||
+      (auth && auth !== "Bearer " + supabaseAnonKey) || (headers.get("accept-profile") || "public") !== "public" ||
+      request.cache !== "default" || init?.signal ||
+      url.search.includes("telegram_") || headers.has("range")) return fetch(input, init)
+
+  const key = JSON.stringify([url.href, headers.get("accept"), headers.get("prefer")])
+  const existing = reads.get(key)
+  const asResponse = (row: PublicRead) => new Response([204,205,304].includes(row.status) ? null : row.text, { status: row.status, headers: row.headers })
+  if (existing && existing.until > Date.now()) return asResponse(existing)
+  reads.delete(key)
+  const running = pending.get(key)
+  if (running) return asResponse(await running)
+  const version = generation
+  const job = (async () => {
+    const response = await fetch(input, init)
+    const text = await response.text()
+    const row: PublicRead = {
+      text, status: response.status, headers: Array.from(response.headers.entries()), until: Date.now() + ttl,
+    }
+    if (response.ok && version === generation && text.length <= 512_000 &&
+        response.headers.get("content-type")?.includes("json") && !/no-store/i.test(response.headers.get("cache-control") || "")) {
+      try {
+        JSON.parse(text)
+        if (reads.size >= 32) reads.delete(reads.keys().next().value!)
+        reads.set(key, row)
+      } catch { /* Leave malformed payload handling to PostgREST. */ }
+    }
+    return row
+  })()
+  pending.set(key, job)
+  try {
+    return asResponse(await job)
+  } finally {
+    if (pending.get(key) === job) pending.delete(key)
+  }
+}
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  global: typeof window === "undefined" ? {} : { fetch: publicFetch },
   auth: {
     autoRefreshToken: true,
     detectSessionInUrl: true,
