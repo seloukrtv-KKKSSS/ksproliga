@@ -11,7 +11,9 @@ for(const table of tables){
 }
 await db.exec(sql)
 for(let i=0;i<9;i++){
+  // Simulate daily runs even when PGlite executes two captures in one millisecond.
   await db.exec("select ksliga_backup.capture()")
+  await db.query("update ksliga_backup.snapshots set saved_at = current_date - $1::int where saved_at = (select max(saved_at) from ksliga_backup.snapshots)",[9-i])
 }
 const {rows}=await db.query("select * from ksliga_backup.snapshots")
 assert.equal(rows.length,7*18)
