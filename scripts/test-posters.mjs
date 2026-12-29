@@ -294,3 +294,7 @@ const recovered = await posterImage(archived, "GET", missingAssets, async target
   return raster("recovered")
 })
 assert.equal(await recovered.text(), "recovered")
+const noBadge = { ...data, teams: [{ id: 75, championship_id: 12, name: "Колос", logo: null }] }
+assert.equal(getPosterTeamLogo(noBadge, options, 12, "Колос"), "https://oxcore.if.ua/logos/kolos-parysche.png")
+noBadge.teams[0].logo = "https://example.org/new.png"
+assert.equal(getPosterTeamLogo(noBadge, options, 12, "Колос"), noBadge.teams[0].logo)

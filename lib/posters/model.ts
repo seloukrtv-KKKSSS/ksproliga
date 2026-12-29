@@ -92,14 +92,25 @@ export function getPosterTeamKey(championshipId: number, name: string): string {
   return `team:${championshipId}:${name.trim().toLocaleLowerCase("uk-UA")}`
 }
 
+// These two cup entries have no logo in the directory. Explicit logos always win.
+const missingCupLogos = new Map([
+  [75, "https://oxcore.if.ua/logos/kolos-parysche.png"],
+  [62, "https://oxcore.if.ua/logos/bartka-biloberizka.png"],
+])
+
+function defaultTeamLogo(team: PosterData["teams"][number]) {
+  return team.logo || (team.championship_id === 12 ? missingCupLogos.get(team.id) : undefined)
+}
+
 export function getPosterTeamLogo(data: PosterData, options: Pick<PosterOptions, "teamLogos">, championshipId: number, name: string): string | undefined {
   const key = getPosterTeamKey(championshipId, name)
-  return options.teamLogos[key] || data.teams.find((team) => team.championship_id === championshipId && getPosterTeamKey(team.championship_id, team.name) === key)?.logo
+  const team = data.teams.find((team) => team.championship_id === championshipId && getPosterTeamKey(team.championship_id, team.name) === key)
+  return options.teamLogos[key] || (team && defaultTeamLogo(team))
 }
 
 export function getPosterTeams(data: PosterData) {
   const unique = new Map<string, { key: string; name: string; championshipId: number; logo?: string }>()
-  if (data.mode === "standings" || data.mode === "scorers" || data.mode === "cup") return data.teams.map((team) => ({ key: getPosterTeamKey(team.championship_id, team.name), name: team.name, championshipId: team.championship_id, logo: team.logo }))
+  if (data.mode === "standings" || data.mode === "scorers" || data.mode === "cup") return data.teams.map((team) => ({ key: getPosterTeamKey(team.championship_id, team.name), name: team.name, championshipId: team.championship_id, logo: defaultTeamLogo(team) }))
   const matches = data.mode === "match" ? getPosterPages(data, { format: "post" })[0] : data.matches
   for (const match of matches) {
     for (const name of [match.home_team, match.away_team]) {
