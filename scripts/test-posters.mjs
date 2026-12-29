@@ -1,3 +1,4 @@
+import { posterImage } from "../cloudflare/poster-image.js"
 import assert from "node:assert/strict"
 import { getPosterDraftKey, loadPosterDraft, savePosterDraft, removePosterDraft } from "../lib/posters/drafts.ts"
 import { getPosterLogoSource } from "../lib/posters/assets.ts"
@@ -245,3 +246,22 @@ assert.equal(createPosterOptions(mixedGroups).title,"РАУНД 4")
 assert.equal(getPosterRoundLayout(mixedGroups,options).minimumRowHeight(mixedGroups.matches[0]),68,"Group labels must fit in the row budget")
 assert.equal(getPosterPages(mixedGroups,{...options,sponsors:titleSponsors}).length,1)
 console.log("Mixed cup groups keep accurate round titles and room for group labels")
+
+
+const sponsorUrl = "https://imgpx.com/shnJukZneuBk.jpg"
+const requestUrl = new URL(getPosterLogoSource(sponsorUrl, 828), "https://ksliga.com")
+const imageResponse = await posterImage(requestUrl, "GET", async (url, init) => {
+  assert.equal(url, sponsorUrl)
+  assert.equal(init.redirect, "error")
+  return new Response("bytes", { headers: { "Content-Type": "image/jpeg", "Set-Cookie": "ignored" } })
+})
+assert.equal(imageResponse.status, 200)
+assert.equal(imageResponse.headers.get("content-type"), "image/jpeg")
+assert.equal(imageResponse.headers.get("set-cookie"), null)
+assert.equal(await imageResponse.text(), "bytes")
+for (const type of ["text/html", "image/svg+xml"]) {
+  const result = await posterImage(requestUrl, "GET", async () => new Response("", { headers: { "Content-Type": type } }))
+  assert.equal(result.status, 502)
+}
+const forbidden = new URL("/_next/image?url=https://imgpx.com.example.org/logo.png", "https://ksliga.com")
+assert.equal((await posterImage(forbidden, "GET", async () => { throw Error("Unexpected request") })).status, 400)

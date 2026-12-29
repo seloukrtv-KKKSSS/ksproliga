@@ -1,3 +1,4 @@
+import { posterImage } from "./poster-image.js"
 import { GET as overlay } from "../app/obs/lion-voting/route"
 import { GET as snapshot } from "../app/obs/lion-voting/data/route"
 
@@ -6,6 +7,7 @@ export default {
     const url = new URL(request.url)
     const path = url.pathname.replace(/\/$/, "")
     if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405})
+    if (path === "/_next/image") return posterImage(url, request.method)
     if (path === "/obs/lion-voting") return overlay(request)
     if (path === "/obs/lion-voting/data") return snapshot(request)
     if (path === "/obs/sdk") {
