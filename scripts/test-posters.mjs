@@ -253,7 +253,15 @@ process.env.NEXT_PUBLIC_POSTER_STATIC_EXPORT = "1"
 const requestUrl = new URL(getPosterLogoSource(sponsorUrl, 828), "https://ksliga.com")
 delete process.env.NEXT_PUBLIC_POSTER_STATIC_EXPORT
 assert.equal(requestUrl.pathname, "/poster-image")
-const imageResponse = await posterImage(requestUrl, "GET", async (url, init) => {
+const missingAssets = { fetch: async () => new Response(null, { status: 404 }) }
+const bundledImage = await posterImage(requestUrl, "GET", {
+  fetch: async (request) => {
+    assert.equal(request.url, "https://ksliga.com/images/poster-logos/shnJukZneuBk.jpg")
+    return new Response("local")
+  },
+}, async () => { throw Error("Unexpected upstream request") })
+assert.equal(await bundledImage.text(), "local")
+const imageResponse = await posterImage(requestUrl, "GET", missingAssets, async (url, init) => {
   assert.equal(url, sponsorUrl)
   assert.equal(init.redirect, "error")
   return new Response("bytes", { headers: { "Content-Type": "image/jpeg", "Set-Cookie": "ignored" } })
@@ -263,8 +271,8 @@ assert.equal(imageResponse.headers.get("content-type"), "image/jpeg")
 assert.equal(imageResponse.headers.get("set-cookie"), null)
 assert.equal(await imageResponse.text(), "bytes")
 for (const type of ["text/html", "image/svg+xml"]) {
-  const result = await posterImage(requestUrl, "GET", async () => new Response("", { headers: { "Content-Type": type } }))
+  const result = await posterImage(requestUrl, "GET", missingAssets, async () => new Response("", { headers: { "Content-Type": type } }))
   assert.equal(result.status, 502)
 }
 const forbidden = new URL("/poster-image?url=https://imgpx.com.example.org/logo.png", "https://ksliga.com")
-assert.equal((await posterImage(forbidden, "GET", async () => { throw Error("Unexpected request") })).status, 400)
+assert.equal((await posterImage(forbidden, "GET", missingAssets, async () => { throw Error("Unexpected request") })).status, 400)
