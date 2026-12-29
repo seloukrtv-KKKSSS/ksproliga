@@ -249,7 +249,10 @@ console.log("Mixed cup groups keep accurate round titles and room for group labe
 
 
 const sponsorUrl = "https://imgpx.com/shnJukZneuBk.jpg"
+process.env.NEXT_PUBLIC_POSTER_STATIC_EXPORT = "1"
 const requestUrl = new URL(getPosterLogoSource(sponsorUrl, 828), "https://ksliga.com")
+delete process.env.NEXT_PUBLIC_POSTER_STATIC_EXPORT
+assert.equal(requestUrl.pathname, "/poster-image")
 const imageResponse = await posterImage(requestUrl, "GET", async (url, init) => {
   assert.equal(url, sponsorUrl)
   assert.equal(init.redirect, "error")
@@ -263,5 +266,5 @@ for (const type of ["text/html", "image/svg+xml"]) {
   const result = await posterImage(requestUrl, "GET", async () => new Response("", { headers: { "Content-Type": type } }))
   assert.equal(result.status, 502)
 }
-const forbidden = new URL("/_next/image?url=https://imgpx.com.example.org/logo.png", "https://ksliga.com")
+const forbidden = new URL("/poster-image?url=https://imgpx.com.example.org/logo.png", "https://ksliga.com")
 assert.equal((await posterImage(forbidden, "GET", async () => { throw Error("Unexpected request") })).status, 400)

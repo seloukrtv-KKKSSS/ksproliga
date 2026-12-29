@@ -38,7 +38,7 @@ for(const table of ["teams","matches","players"]) {
   put(base+"live.tsx",readFileSync("cloudflare/live.txt","utf8"))
 }
 const next=resolve("node_modules/next/dist/bin/next")
-const result=spawnSync(process.execPath,[next,"build","--webpack"],{cwd:dir,stdio:"inherit",env:{...process.env,NEXT_TELEMETRY_DISABLED:"1"}})
+const result=spawnSync(process.execPath,[next,"build","--webpack"],{cwd:dir,stdio:"inherit",env:{...process.env,NEXT_PUBLIC_POSTER_STATIC_EXPORT:"1",NEXT_TELEMETRY_DISABLED:"1"}})
 if(result.status!==0) throw Error("Static build failed")
 const out=join(dir,"out")
 for(const file of [...required,"index.html","auth/update-password.html","404.html"]) if(!existsSync(join(out,file))) throw Error("Missing "+file)
