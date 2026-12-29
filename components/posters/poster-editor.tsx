@@ -41,13 +41,63 @@ export interface PosterEditorProps {
 
 const ACCENTS = ["#f2bd3e", "#0a84ff", "#28a96b", "#ef6b51", "#a78bfa"]
 
-function ImageUrlField({ label, value, onChange, onApply, disabled }: { label: string; value: string; onChange: (url: string) => void; onApply: (url: string) => void; disabled: boolean }) {
+async function readPosterFile(file: File, maxSide: number) {
+  if (file.size > 12 * 1024 * 1024) throw new Error("Оберіть файл до 12 МБ.")
+  const src = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const ctx = canvas.getContext("2d")
+    if (!ctx) throw new Error()
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL("image/webp", 0.9)
+  } finally {
+    URL.revokeObjectURL(src)
+  }
+}
+
+function ImageUrlField({ maxSide = 828, label, value, onChange, onApply, disabled }: { maxSide?: number; label: string; value: string; onChange: (url: string) => void; onApply: (url: string) => void; disabled: boolean }) {
   const [error, setError] = useState<{ value: string; message: string } | null>(null)
-  return <div className="poster-editor__url"><label className="poster-editor__field"><span>{label}</span><input type="url" maxLength={4096} placeholder="https://…/image.png" value={value} disabled={disabled} onChange={(event) => { onChange(event.target.value); setError(null) }} /></label><button type="button" className="poster-editor__upload" disabled={disabled} onClick={() => {
-    const clean = value.trim()
-    if (clean) { try { const url = new URL(clean); if (url.protocol !== "https:" || url.username || url.password) throw new Error() } catch { setError({ value, message: "Вкажіть пряме HTTPS-посилання на зображення." }); return } }
-    onApply(clean)
-  }}>Застосувати URL</button>{error?.value === value && <p className="poster-editor__error" role="alert">{error.message}</p>}</div>
+  const picker = useRef<HTMLInputElement>(null)
+  const [reading, setReading] = useState(false)
+  const local = value.startsWith("data:image/")
+  return <div className="poster-editor__url">
+    <label className="poster-editor__field"><span>{label}</span>
+      <input type="url" maxLength={4096} placeholder={local ? "Файл вибрано" : "https://…/image.png"} value={local ? "" : value}
+        disabled={disabled || reading} onChange={(event) => { onChange(event.target.value); setError(null) }} />
+    </label>
+    <button type="button" className="poster-editor__upload" disabled={disabled || reading} onClick={() => {
+      const clean = local ? "" : value.trim()
+      if (clean) { try { const url = new URL(clean); if (url.protocol !== "https:" || url.username || url.password) throw new Error() } catch { setError({ value, message: "Вкажіть пряме HTTPS-посилання на зображення." }); return } }
+      onApply(clean)
+    }}>{local ? "Прибрати файл" : "Застосувати URL"}</button>
+    <input hidden ref={picker} type="file" accept="image/*" onChange={async event => {
+      const file = event.target.files?.[0]
+      event.target.value = ""
+      if (!file) return
+      setReading(true)
+      setError(null)
+      try {
+        const image = await readPosterFile(file, maxSide)
+        if (!picker.current) return
+        onChange(image)
+        onApply(image)
+      } catch {
+        setError({ value, message: "Не вдалося прочитати файл. Оберіть зображення до 12 МБ." })
+      } finally {
+        setReading(false)
+      }
+    }} />
+    <button type="button" className="poster-editor__upload" disabled={disabled || reading} onClick={() => picker.current?.click()}>
+      {reading ? "Обробка…" : "Обрати файл"}
+    </button>
+    {error?.value === value && <p className="poster-editor__error" role="alert">{error.message}</p>}
+  </div>
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -165,15 +215,21 @@ function PosterEditorSession({ mode, matches, teams, championship, players, stan
   }
 
   function updateImageUrl(key: string, value: string) {
-    commit((previous) => ({ ...previous, imageUrls: { ...previous.imageUrls, [key]: value } }))
+    commit((previous) => {
+      const imageUrls = { ...previous.imageUrls }
+      if (value.startsWith("data:image/")) delete imageUrls[key]
+      else imageUrls[key] = value
+      return { ...previous, imageUrls }
+    })
   }
 
   function applyTeamLogo(key: string, url: string) {
     commit((previous) => {
       const teamLogos = { ...previous.options.teamLogos }
       const nextImageUrls = { ...previous.imageUrls }
-      if (url) { teamLogos[key] = url; nextImageUrls[key] = url }
-      else { delete teamLogos[key]; delete nextImageUrls[key] }
+      if (url) teamLogos[key] = url
+      else delete teamLogos[key]
+      delete nextImageUrls[key]
       return { ...previous, options: { ...previous.options, teamLogos }, imageUrls: nextImageUrls }
     })
     setDownloaded(false)
@@ -279,7 +335,7 @@ function PosterEditorSession({ mode, matches, teams, championship, players, stan
 
             <details className="poster-editor__details">
               <summary>Емблеми команд ({posterTeams.length})</summary><div>
-                <p className="poster-editor__hint">Замініть недоступну емблему прямим HTTPS-посиланням на зображення. Зміни зберігаються у чернетці цієї афіші. Джерело має дозволяти експорт зображень.</p>
+                <p className="poster-editor__hint">Вставте пряме HTTPS-посилання або виберіть файл. Зміни зберігаються в чернетці цієї афіші.</p>
                 {posterTeams.map((team) => <div key={team.key} className="poster-editor__sponsor">
                   <strong className="text-xs">{team.name}</strong>
                   <ImageUrlField key={`${resetCount}:${options.teamLogos[team.key] || "auto"}`} label={`URL емблеми: ${team.name}`} value={imageUrls[team.key] ?? options.teamLogos[team.key] ?? team.logo ?? ""} onChange={(value) => updateImageUrl(team.key, value)} disabled={downloading} onApply={(url) => applyTeamLogo(team.key, url)} />
@@ -288,11 +344,11 @@ function PosterEditorSession({ mode, matches, teams, championship, players, stan
               </div>
             </details>
             <details className="poster-editor__details">
-              <summary>Тло за URL</summary><div>
-                <ImageUrlField key={`${resetCount}:${options.backgroundUrl || "empty"}`} label="URL зображення тла" value={imageUrls.background ?? options.backgroundUrl ?? ""} onChange={(value) => updateImageUrl("background", value)} disabled={downloading} onApply={(url) => update("backgroundUrl", url || undefined)} />
+              <summary>Тло афіші</summary><div>
+                <ImageUrlField key={`${resetCount}:${options.backgroundUrl || "empty"}`} maxSide={1920} label="URL зображення тла" value={imageUrls.background ?? options.backgroundUrl ?? ""} onChange={(value) => updateImageUrl("background", value)} disabled={downloading} onApply={(url) => update("backgroundUrl", url || undefined)} />
                 <label className="poster-editor__field"><span>Затемнення / висвітлення: {options.backgroundOpacity}%</span><input type="range" min="0" max="100" value={options.backgroundOpacity} disabled={downloading} onChange={(event) => update("backgroundOpacity", Number(event.target.value))} /></label>
                 <label className="poster-editor__field"><span>Положення тла: {options.backgroundPosition}%</span><input type="range" min="0" max="100" value={options.backgroundPosition} disabled={downloading} onChange={(event) => update("backgroundPosition", Number(event.target.value))} /></label>
-                <p className="poster-editor__hint">Пряме HTTPS-посилання. Файли не завантажуються у сховище сайту. Джерело має дозволяти експорт зображень (CORS).</p>
+                <p className="poster-editor__hint">Вставте пряме HTTPS-посилання або виберіть файл. Файл залишається в браузері.</p>
               </div>
             </details>
             <details className="poster-editor__details">

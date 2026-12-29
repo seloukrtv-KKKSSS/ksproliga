@@ -27,6 +27,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function imageUrl(value: unknown): string | undefined {
+  if (typeof value === "string" && /^data:image\/(webp|png);base64,[A-Za-z0-9+/]{16,}={0,2}$/.test(value)) return value
   if (typeof value !== "string" || !value || value.length > 4096) return undefined
   try {
     const url = new URL(value)

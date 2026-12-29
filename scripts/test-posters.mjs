@@ -263,7 +263,7 @@ const bundledImage = await posterImage(requestUrl, "GET", {
 assert.equal(await bundledImage.text(), "local")
 const imageResponse = await posterImage(requestUrl, "GET", missingAssets, async (url, init) => {
   assert.equal(url, sponsorUrl)
-  assert.equal(init.redirect, "error")
+  assert.equal(init.redirect, "manual")
   return new Response("bytes", { headers: { "Content-Type": "image/jpeg", "Set-Cookie": "ignored" } })
 })
 assert.equal(imageResponse.status, 200)
@@ -274,5 +274,16 @@ for (const type of ["text/html", "image/svg+xml"]) {
   const result = await posterImage(requestUrl, "GET", missingAssets, async () => new Response("", { headers: { "Content-Type": type } }))
   assert.equal(result.status, 502)
 }
-const forbidden = new URL("/poster-image?url=https://imgpx.com.example.org/logo.png", "https://ksliga.com")
-assert.equal((await posterImage(forbidden, "GET", missingAssets, async () => { throw Error("Unexpected request") })).status, 400)
+const remote = new URL("/poster-image?url=https://oxcore.if.ua/logos/khimik.png", "https://ksliga.com")
+for (const host of ["localhost", "127.1", "[::1]", "files.internal", "ksliga.com", "10.0.0.1", "example.org:9000"]) {
+  const forbidden = "https://" + host + "/image"
+  const direct = new URL(remote)
+  direct.searchParams.set("url", forbidden)
+  assert.equal((await posterImage(direct, "GET", missingAssets, async () => { throw Error() })).status, 400)
+  assert.equal((await posterImage(remote, "GET", missingAssets, async () => Response.redirect(forbidden))).status, 400)
+}
+const raster = (body) => new Response(body, {headers: {"Content-Type": "image/png"}})
+const redirected = await posterImage(remote, "GET", missingAssets, async target =>
+  target.includes("oxcore") ? Response.redirect("https://cdn.example.org/file") : raster("image"))
+assert.equal(await redirected.text(), "image")
+assert.equal((await posterImage(remote, "GET", missingAssets, async () => raster(new Uint8Array(8388609)))).status, 413)

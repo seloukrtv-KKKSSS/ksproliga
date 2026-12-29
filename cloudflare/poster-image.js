@@ -4,7 +4,7 @@ import { getPosterUpstream } from "../lib/posters/assets.ts"
 // our origin so the canvas stays exportable even without upstream CORS.
 export async function posterImage(url, method, assets, fetchImage = fetch) {
   const source = getPosterUpstream(url.searchParams.get("url") || "")
-  if (!source || source.length > 2048) return new Response(null, { status: 400 })
+  if (!source) return new Response(null, { status: 400 })
 
   try {
     // imgpx rejects Worker requests. Ship known team and sponsor files
@@ -15,20 +15,39 @@ export async function posterImage(url, method, assets, fetchImage = fetch) {
       const bundled = await assets.fetch(new Request(local, { method }))
       if (bundled.status === 200) return bundled
     }
-    const response = await fetchImage(source, {
-      method,
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-    })
+    const signal = AbortSignal.timeout(6000)
+    let target = source
+    let response
+    for (let hop = 0; ; hop++) {
+      if (new URL(target).hostname === url.hostname) return new Response(null, { status: 400 })
+      response = await fetchImage(target, { method, redirect: "manual", signal })
+      if (![301, 302, 303, 307, 308].includes(response.status)) break
+      await response.body?.cancel()
+      const location = response.headers.get("location")
+      if (!location || hop >= 3) return new Response(null, { status: 502 })
+      target = getPosterUpstream(new URL(location, target).href)
+      if (!target) return new Response(null, { status: 400 })
+    }
+    const limit = 8 * 1024 * 1024
     const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()
-    if (response.status !== 200 || !/^image\/(png|jpeg|webp|gif|avif)$/.test(type)) {
+    if (response.status !== 200 || Number(response.headers.get("content-length")) > limit || !/^image\/(png|jpeg|webp|gif|avif)$/.test(type)) {
       await response.body?.cancel()
       return new Response(null, { status: 502 })
     }
-    return new Response(method === "HEAD" ? null : response.body, {
+    const chunks = []
+    if (method !== "HEAD" && response.body) {
+      let size = 0
+      for await (const chunk of response.body) {
+        size += chunk.byteLength
+        if (size > limit) return new Response(null, { status: 413 })
+        chunks.push(chunk)
+      }
+    }
+    return new Response(method === "HEAD" ? null : new Blob(chunks), {
       headers: {
         "Content-Type": type,
-        "Cache-Control": "public, max-age=3600",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",
       },

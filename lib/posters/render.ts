@@ -25,10 +25,8 @@ type Palette = { bg: string; text: string; muted: string; card: string; line: st
 type Assets = Map<string, HTMLImageElement | null>
 const assetCache = new Map<string, Promise<HTMLImageElement | null>>()
 
-function loadImage(url: string, source = url): Promise<HTMLImageElement | null> {
-  let cached = assetCache.get(url)
-  if (cached) return cached
-  cached = new Promise((resolve) => {
+function tryImage(source: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
     const img = new Image()
     let done = false
     const finish = (image: HTMLImageElement | null) => {
@@ -39,12 +37,22 @@ function loadImage(url: string, source = url): Promise<HTMLImageElement | null> 
       img.onerror = null
       resolve(image)
     }
-    const timer = window.setTimeout(() => finish(null), 6000)
+    const timer = window.setTimeout(() => finish(null), 7500)
+    img.referrerPolicy = "no-referrer"
     img.crossOrigin = "anonymous"
     img.onload = () => finish(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null)
     img.onerror = () => finish(null)
     img.src = source
   })
+}
+
+function loadImage(url: string, source = url): Promise<HTMLImageElement | null> {
+  const existing = assetCache.get(url)
+  if (existing) return existing
+  // Prefer bundled logos. For other providers try anonymous CORS first.
+  const bundled = /^https:\/\/imgpx\.com\//i.test(url)
+  const cached = source === url ? tryImage(url) : tryImage(bundled ? source : url)
+    .then((image) => image ?? tryImage(bundled ? url : source))
   // Keep a small cache: repeated typing should not download badges repeatedly.
   if (assetCache.size > 80) assetCache.clear()
   assetCache.set(url, cached)
@@ -508,8 +516,8 @@ export async function renderPoster(canvas: HTMLCanvasElement, data: PosterData, 
   const assets: Assets = new Map(await Promise.all(urls.map(async (url) => [url, await loadImage(url, getPosterLogoSource(url, url === options.backgroundUrl ? 1920 : sponsorUrls.includes(url) ? 828 : 256))] as const)))
   const warnings: string[] = []
   const failedTeams = [...new Set(badges.filter((badge) => badge.url && !assets.get(badge.url)).map((badge) => badge.name))]
-  if (failedTeams.length) warnings.push(`Недоступні емблеми: ${failedTeams.slice(0, 5).join(", ")}${failedTeams.length > 5 ? ` та ще ${failedTeams.length - 5}` : ""}. Замініть посилання у «Емблеми команд». Поки використано ініціали.`)
-  if (sponsorUrls.some((url) => !assets.get(url))) warnings.push("Деякі логотипи спонсорів недоступні. Перевірте пряме посилання та дозвіл CORS; тимчасово показано назву партнера.")
+  if (failedTeams.length) warnings.push(`Недоступні емблеми: ${failedTeams.slice(0, 5).join(", ")}${failedTeams.length > 5 ? ` та ще ${failedTeams.length - 5}` : ""}. Виберіть файл або замініть посилання у «Емблеми команд». Поки використано ініціали.`)
+  if (sponsorUrls.some((url) => !assets.get(url))) warnings.push("Деякі логотипи спонсорів недоступні. Виберіть файл або замініть посилання у «Спонсори».")
   if (options.backgroundUrl && !assets.get(options.backgroundUrl)) warnings.push("Не вдалося прочитати фото тла. Оберіть зображення ще раз.")
   if (typeof document !== "undefined" && document.fonts) await document.fonts.ready
   canvas.width = format.width
