@@ -1,5 +1,16 @@
 import { getPosterUpstream } from "../lib/posters/assets.ts"
 
+// Archived KDFA paths and an expired Facebook URL still used in old tournaments.
+// Match only these specific files so custom links remain untouched.
+const replacements = new Map([
+  ["kdfa.if.ua/storage/teams/174/team-logo-174.png", "vykhor"],
+  ["kdfa.if.ua/storage/clubs/32/club-logo-32.png", "fk-vilkhivtsi"],
+  ["kdfa.if.ua/storage/teams/58/team-logo-58.png", "fk-sniatyn"],
+  ["kdfa.if.ua/storage/teams/196/team-logo-196.png", "fk-zbora"],
+  ["kdfa.if.ua/storage/teams/76/team-logo-76.png", "kremin-pistyn"],
+  ["scontent-waw2-1.xx.fbcdn.net/v/t39.30808-6/326698072_732274934915517_3655015024054881084_n.jpg", "metalist-if"],
+])
+
 // The static export has no Next image server. Serve the original raster on
 // our origin so the canvas stays exportable even without upstream CORS.
 export async function posterImage(url, method, assets, fetchImage = fetch) {
@@ -16,7 +27,9 @@ export async function posterImage(url, method, assets, fetchImage = fetch) {
       if (bundled.status === 200) return bundled
     }
     const signal = AbortSignal.timeout(6000)
-    let target = source
+    const original = new URL(source)
+    const replacement = replacements.get(original.hostname + original.pathname)
+    let target = replacement ? "https://oxcore.if.ua/logos/" + replacement + ".png" : source
     let response
     for (let hop = 0; ; hop++) {
       if (new URL(target).hostname === url.hostname) return new Response(null, { status: 400 })

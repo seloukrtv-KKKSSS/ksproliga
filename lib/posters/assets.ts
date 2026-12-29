@@ -22,7 +22,7 @@ export function getPosterLogoSource(source: string, width: 256 | 828 | 1920 = 25
   const upstream = getPosterUpstream(source)
   if (!upstream) return source
   if (process.env.NEXT_PUBLIC_POSTER_STATIC_EXPORT === "1") {
-    return `/poster-image?url=${encodeURIComponent(upstream)}`
+    return `/poster-image?v=3&url=${encodeURIComponent(upstream)}`
   }
   const url = new URL(upstream)
   if (url.hostname !== "imgpx.com" && !(url.hostname === "kdfa.if.ua" && url.pathname.startsWith("/storage/teams/"))) return source

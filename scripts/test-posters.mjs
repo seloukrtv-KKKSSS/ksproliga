@@ -287,3 +287,10 @@ const redirected = await posterImage(remote, "GET", missingAssets, async target 
   target.includes("oxcore") ? Response.redirect("https://cdn.example.org/file") : raster("image"))
 assert.equal(await redirected.text(), "image")
 assert.equal((await posterImage(remote, "GET", missingAssets, async () => raster(new Uint8Array(8388609)))).status, 413)
+const archived = new URL(remote)
+archived.searchParams.set("url", "https://kdfa.if.ua/storage/teams/174/team-logo-174.png")
+const recovered = await posterImage(archived, "GET", missingAssets, async target => {
+  assert.equal(target, "https://oxcore.if.ua/logos/vykhor.png")
+  return raster("recovered")
+})
+assert.equal(await recovered.text(), "recovered")
